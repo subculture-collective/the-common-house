@@ -138,6 +138,16 @@ namespace CommonHouse.Player
             viewTransform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
         }
 
+        /// <summary>Moves back from a point by at most this far, until it is at the given distance or something is in the way.</summary>
+        public void StepBack(Vector3 point, float distance, float most)
+        {
+            var away = transform.position - point;
+            away.y = 0f;
+            var gap = away.magnitude;
+            if (gap >= distance || most <= 0f) return;
+            characterController.Move((gap > 0.05f ? away / gap : -transform.forward) * Mathf.Min(most, distance - gap));
+        }
+
         /// <summary>Puts the player somewhere else, facing a heading, with a level view.</summary>
         public void Place(Vector3 position, float heading)
         {

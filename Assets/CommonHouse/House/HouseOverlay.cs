@@ -73,7 +73,7 @@ namespace CommonHouse.House
             var goals = director.State.Goals();
             if (goals.Count == 0) return;
             // Full strength when the goal is new, then quieter.
-            var alpha = strength * Mathf.Lerp(1f, 0.6f, Mathf.Clamp01((director.GoalAge - 7f) / 2f));
+            var alpha = strength * Mathf.Lerp(1f, 0.8f, Mathf.Clamp01((director.GoalAge - 7f) / 2f));
             var x = Px(38);
             var width = Mathf.Min(Px(400) * GameSettings.TextScale, W * 0.45f);
             var next = goals[0].Role == SceneRole.Main;

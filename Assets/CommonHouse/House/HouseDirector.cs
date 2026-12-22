@@ -51,7 +51,7 @@ namespace CommonHouse.House
         private HouseTrace[] traces;
         private SeasonSaveStore store;
         private Step shown;
-        private float letters, waited, fade = 1f, fadeGoal, cardTime, syllableAt;
+        private float letters, waited, fade = 1f, fadeGoal, cardTime, syllableAt, settling;
         private bool staging, castChanged;
         private int startedFrame = -1, endedFrame = -1, pausedFrame = -2;
         private float endedAt = -1f;
@@ -229,6 +229,7 @@ namespace CommonHouse.House
             foreach (var resident in Residents)
                 if (resident.State == HouseResident.Stance.Walking && !Visible(resident.Face)) resident.PlaceAt(resident.Spot);
             Run = new SceneRun(State, scene);
+            settling = 1f;
             foreach (var resident in Residents) resident.Engage(resident.Present && (resident.Id == scene.Target || Near(resident) && Speaks(scene, resident)));
             Show();
         }
@@ -358,7 +359,13 @@ namespace CommonHouse.House
         private void TickScene(HouseInput input, float seconds)
         {
             waited += seconds;
-            if (focus != null) movement.TurnToward(LookPoint(), 260f * seconds);
+            if (focus != null)
+            {
+                movement.TurnToward(LookPoint(), 260f * seconds);
+                // Somebody who walked right up to a door or a person takes a step back to see it.
+                if (settling > 0f && FillsTheView) movement.StepBack(focus.Centre, 1.5f, 1.5f * seconds);
+                settling -= seconds;
+            }
             if (input.Log && Run.Heard.Count > 0) ShowsLog = !ShowsLog;
             if (ShowsLog)
             {
@@ -565,10 +572,19 @@ namespace CommonHouse.House
             if (resident != null) return resident.Face;
             // Something as tall as a door is looked at straight ahead, however close the player stands.
             var point = focus.Centre;
-            var bounds = focus.GetComponent<Collider>().bounds;
-            var eye = view.transform.position.y;
-            if (eye > bounds.min.y && eye < bounds.max.y) point.y = eye;
+            if (FillsTheView) point.y = view.transform.position.y;
             return point;
+        }
+
+        /// <summary>What the scene is about reaches from below the player's eyes to above them.</summary>
+        private bool FillsTheView
+        {
+            get
+            {
+                var bounds = focus.GetComponent<Collider>().bounds;
+                var eye = view.transform.position.y;
+                return eye > bounds.min.y && eye < bounds.max.y;
+            }
         }
 
         private void Type(float seconds)

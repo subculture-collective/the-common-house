@@ -112,6 +112,21 @@ namespace CommonHouse.Tests
             Assert.That(Vector3.Distance(resident.transform.position, spots["kitchen-chair-a"].transform.position), Is.LessThan(0.01f));
         }
 
+        [Test]
+        public void KnockingWithYourNoseToTheDoorTakesAStepBack()
+        {
+            StartWalking();
+            var door = director.Targets.Single(item => item.Id == director.State.Goals().First().Target);
+            var outside = movement.transform.position;
+            var near = Vector3.MoveTowards(new Vector3(door.Centre.x, outside.y, door.Centre.z), outside, 0.5f);
+            movement.Place(near, 0f);
+            Assert.That(director.Interact(door.Id), Is.True);
+            for (var i = 0; i < 90; i++) director.Tick(default, 1f / 60f);
+            var gap = movement.transform.position - door.Centre;
+            gap.y = 0f;
+            Assert.That(gap.magnitude, Is.EqualTo(1.5f).Within(0.1f));
+        }
+
         [UnityTest]
         public IEnumerator SeasonPlaysThroughWithKeysAlone()
         {
