@@ -3185,7 +3185,7 @@
       "source": "Google Fonts",
       "url": "https://fonts.google.com/specimen/Barlow+Semi+Condensed",
       "license": "OFL-1.1",
-      "retrieved": "2026-12-22"
+      "retrieved": "2026-12-21"
     },
     {
       "path": "Assets/CommonHouse/Interface/Resources/Fonts/BarlowSemiCondensed-Medium.ttf",
@@ -3194,7 +3194,7 @@
       "source": "Google Fonts",
       "url": "https://fonts.google.com/specimen/Barlow+Semi+Condensed",
       "license": "OFL-1.1",
-      "retrieved": "2026-12-22"
+      "retrieved": "2026-12-21"
     },
     {
       "path": "Assets/CommonHouse/Interface/Resources/Fonts/ShareTechMono-Regular.ttf",
@@ -3203,7 +3203,13 @@
       "source": "Google Fonts",
       "url": "https://fonts.google.com/specimen/Share+Tech+Mono",
       "license": "OFL-1.1",
-      "retrieved": "2026-12-22"
+      "retrieved": "2026-12-21"
+    },
+    {
+      "path": "Assets/CommonHouse/Interface/icon.png",
+      "kind": "generated",
+      "sha256": "bb5658d8ab3b327cc917cf974e1c4df60692dd8e2cbddf8c81fa21302f1c5523",
+      "generator": "tools/season/draw_images.py"
     }
   ]
 }

@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow==12.0.0"]
 # ///
-"""Draws the season's pictures: the service-area map, two line diagrams, and the camera clip sheets.
+"""Draws the season's pictures: the service-area map, two line diagrams, the clip sheets, and the icon.
 
     uv run tools/season/draw_images.py                 # the map and the diagrams
     uv run tools/season/draw_images.py --frames DIR    # also the clips, from frames rendered in Unity
@@ -20,6 +20,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "Assets/CommonHouse/House/Resources/Images"
+ICON = ROOT / "Assets/CommonHouse/Interface/icon.png"
 FONTS = ROOT / "Assets/CommonHouse/Interface/Resources/Fonts"
 PAPER, INK, FADED, BLUE, RED = (226, 217, 192), (43, 46, 52), (150, 143, 124), (38, 74, 148), (176, 58, 44)
 CLIPS = {
@@ -218,6 +219,27 @@ def clip(name, frames):
     sheet.quantize(160, dither=Image.Dither.NONE).convert("RGB").save(OUTPUT / f"{name}.png", optimize=True)
 
 
+def icon():
+    """The front of the house at night: one lit door, one lit window, and the mast."""
+    small = Image.new("RGB", (64, 64), (14, 18, 30))
+    draw = ImageDraw.Draw(small)
+    draw.rectangle((0, 55, 63, 63), fill=(9, 12, 20))
+    draw.rectangle((9, 20, 54, 55), fill=(36, 46, 72))
+    for x in range(9, 55, 9):
+        draw.line((x, 20, x, 55), fill=(24, 31, 50))
+    for x, y in ((12, 24), (30, 24), (39, 24), (12, 35), (21, 35), (48, 35)):
+        draw.rectangle((x, y, x + 4, y + 6), fill=(20, 26, 43))
+    draw.rectangle((21, 24, 25, 30), fill=(242, 196, 92))
+    draw.rectangle((28, 40, 36, 55), fill=(255, 222, 140))
+    draw.line((32, 40, 32, 55), fill=(190, 140, 70))
+    draw.polygon([(27, 56), (37, 56), (43, 63), (21, 63)], fill=(96, 82, 62))
+    draw.line((45, 11, 45, 20), fill=(72, 204, 189))
+    for reach in (4, 8):
+        draw.arc((45 - reach, 11 - reach, 45 + reach, 11 + reach), 200, 340, fill=(72, 204, 189))
+    draw.point((45, 10), fill=(242, 107, 148))
+    return small.resize((512, 512), Image.NEAREST)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--frames", type=Path, help="folder of frames from SeasonImages.RenderClips")
@@ -226,6 +248,7 @@ def main():
     service_map()
     survey()
     proposal()
+    icon().save(ICON, optimize=True)
     if arguments.frames:
         for name in CLIPS:
             clip(name, arguments.frames)
