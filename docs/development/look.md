@@ -8,6 +8,8 @@ There are two looks. The season's house and title screen use [real light](#the-s
 [D-44](../design/decisions-and-open-questions.md) keeps the simple low-poly rooms and their small
 square-edged textures, lights them with real lamps, and puts detailed people in them.
 
+[Verification](../verification/real-light.md) has pictures and frame rates.
+
 `HouseSceneGenerator` builds each scene and runs `RetroLook` for the low-poly models. Then
 `CommonHouse.Editor.RealLook` replaces everything that stood in for light:
 
