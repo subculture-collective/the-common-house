@@ -2,7 +2,7 @@
 
 Checked on 2026-12-22 (UTC) on the development laptop (RTX 3050 Ti), using Unity 6000.4.10f1 and Vulkan.
 The code checked is commit `307702d`; the commit that adds this page changes documents only.
-[How the game is drawn](../development/look.md#the-seasons-look) describes the look (D-44).
+[How the game is drawn](../development/look.md#the-games-look) describes the look (D-44).
 
 ![The front step](images/real-light-step.jpg)
 
