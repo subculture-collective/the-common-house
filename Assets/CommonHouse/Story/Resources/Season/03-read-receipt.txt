@@ -26,15 +26,16 @@ source RR-T01 The receipt and the release note
   limit: Delivered is not the same as opened. The label belongs to whatever carried this here, not to whoever wrote it.
 
 compare RR-E01 RR-D01 RR-T01
-  ask: Dev says he never saw a request for credit. What do these two records show?
+  ask: latchkey asked for a credit, and the release note names only Dev. What do these two records show about the request?
   - He read the request and ignored it. => There is no read event. The receipt can't tell you what he did, only where the message was.
   + The request reached his mailbox before he published. => Accepted, then released. In that order, on the original server's own clock.
   - latchkey sent this to the house last night. => NM-14 is on the envelope, not in the letter. Something carried it here. That is all the label says.
-  ask: Whose work is the tool?
-  - latchkey's. Dev took it. => The chat only mentions the routine. Somebody still built the thing people press.
-  + Both. Dev made the interface, latchkey wrote the recovery routine. => The release note is half right, which is a difficult amount.
-  shows: The request for credit was delivered before the release. The tool was made by two people.
-  open: Who latchkey was, where they are, and what they would want now.
+  ask: And the recovery routine?
+  - Dev's, as the release note says. => He had already agreed, in writing, to put latchkey on the credit line.
+  + latchkey gave it to him to use, and the release note says it is his. => "Use the routine." Then, later, "by Dev." The note has claimed one thing too many.
+  - It shows that latchkey made the whole tool. => The chat is about one routine. Nothing here says who built the rest.
+  shows: latchkey offered a routine and asked for a credit. Dev agreed. The request reached his mailbox before a release that left latchkey out.
+  open: Whether Dev opened it. Who latchkey was, where they are, and what they would want now.
 
 outcome RR-O01 Correct the credit in public
   act: Dev sends a corrected credit line to the repair bulletin channel.
@@ -143,7 +144,7 @@ scene RR-X1 at min "Ask Min about the envelope"
   @optional
   Min: NM-14. It's a route label. Something in between picked this up, put it in a new envelope, and sent it on.
   You: So who sent it?
-  Min: Wrong question, sorry. Who wrote it, a long time ago. What forwarded it, last night. I don't have a "who" for the second one.
+  Min: That's two questions, sorry. Who wrote it is in the letter. What forwarded it is on the envelope, and I don't have a "who" for that one.
   if SW-O02
     > She writes NM-14 under UNKNOWN on the notice by the receiver.
   else

@@ -70,7 +70,11 @@ scene LS-S00 at receiver "Say hello to Sable"
 scene LS-S01 at receiver "Open the crew's report"
   @needs LS-S00
   @goal A crew has walked along a wire and come back. Read what they sent.
-  Sable (radio): There's a crew over here who followed a service run. There and back, twice. They want it checked before it goes in the bulletin. They asked for your table because you keep three columns on everything.
+  Sable (radio): There's a crew over here who followed a service run. Two crossings. They want it checked before it goes in the bulletin.
+  if SW-O02
+    Sable (radio): They asked for your table because you keep three columns on everything.
+  else
+    Sable (radio): They asked for your table because you say so when you don't know.
   source LS-T01
   source LS-D01
   Ren: People are going to want this to be more than it is.
@@ -170,7 +174,7 @@ scene LS-C5 at min "Talk to Min"
 
 scene LS-C6 at ren "Talk to Ren"
   @chat
-  Ren: I tell everybody to stay where they can see the building. I never say it's because I didn't.
+  Ren: I tell everybody to stay where they can see the building. One good wire doesn't change that. I'd like it to.
 
 scene LS-C7 at ivo "Talk to Ivo"
   @chat

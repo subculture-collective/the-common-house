@@ -30,7 +30,7 @@ source MD-V01 Eight seconds of a back door
 
 source MD-T01 Min's packet report
   tag: Local analysis | Min, at the desk
-  Min: One fixed clip. It starts and ends in exactly the same place every time, so nobody is on the other end of it.
+  Min: One fixed clip. It starts and ends in exactly the same place every time, so I'm treating it as a recording and not as a call.
   Min: I found no return path. I also found more pieces with the same device label.
   limit: This is what Min's receiver shows. It is not a rule about the whole network, or about time.
 
@@ -54,7 +54,7 @@ compare MD-E01 MD-V02 MD-V03
   ask: Jo remembers him repairing the handrail that afternoon, and what he said at the door. What do the clips support beside that?
   - He came down to the basement and something happened to him. => Neither clip shows anything after the door. That would be a guess, and Jo would have to live with it.
   - He is alive now, wherever this was sent from. => A recording arrived. That doesn't tell you when it was made, or where he is.
-  + After he left, he came back, and the door was open to him. => The rail is repaired in both clips, and he repeats what he said when he left. The two clips share the same seconds of rain, so it is one visit.
+  + After he left, he came back, and the door was open to him. => The rail is already mended when he comes down the steps, and he repeats what he said when he left. The two clips share the same seconds of rain, so it is one visit.
   ask: What does the recording leave open?
   - Whether he had a key. => He opens it without one. You can see his hand the whole time.
   + Where he was after that night. => Nobody in the house knows, and nothing here says.
@@ -64,7 +64,7 @@ compare MD-E01 MD-V02 MD-V03
 outcome MD-O01 Sit with Jo
   act: You will keep Jo company tonight.
   to: Jo, you
-  sends: Nothing. Jo's files stay where they are, and what she has said to you stays with you.
+  sends: Nothing. Jo's files stay where they are, and nothing she tells you goes further.
   outside: No external transmission.
 
 outcome MD-O02 Invite Min to listen
@@ -179,7 +179,7 @@ scene MD-S04 at receiver "Look at the other clips"
   source MD-V02
   You [MD-L060]: Is this him?
   Jo [MD-L061]: Yes. That's his coat. He burned a hole in that sleeve. And that's him.
-  note MD-C03 Jo recognises her son | Jo, at the receiver | She knows the coat, the burned sleeve and the voice. The man on the steps is her son.
+  note MD-C03 Jo recognises her son | Jo, at the receiver | She knows the coat, and the hole he burned in its sleeve. The man on the steps is her son.
   source MD-V03
   Jo [MD-L062]: He got in.
   Jo [MD-L063]: Was that before?
@@ -267,6 +267,7 @@ scene MD-C3 at kit "Talk to Kit"
   Kit: Working on a new station ID. It goes, "You are listening." That's it. I think it's the threat that sells it.
 
 scene MD-C4 at ivo "Talk to Ivo"
+  @needs MD-S00
   @chat
   Ivo: I heard there was a recording. I have not asked whose. If she wants me to know, I'm not difficult to find.
 
@@ -275,5 +276,6 @@ scene MD-C5 at ren "Talk to Ren"
   Ren: You're allowed to do nothing, you know. It took me a month to work that out about this place.
 
 scene MD-C6 at jo "Talk to Jo"
+  @needs MD-S00
   @chat
   Jo: Drainage. Twenty minutes, and she never did get to it.

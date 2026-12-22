@@ -5,7 +5,8 @@ episode SB 5 Side B
 cast kit kitchen-counter if !SB-S00
 cast kit radio-stand if SB-S00 & !SB-DONE
 cast kit radio-seat if SB-DONE
-cast jo kitchen-chair-a if !SB-DONE
+cast jo radio-door if SB-E01 & !SB-DONE
+cast jo kitchen-chair-a if !SB-E01
 cast jo radio-stand if SB-DONE
 cast min radio-seat if !SB-S01
 cast min terminals if SB-S01 & !SB-DONE
@@ -34,7 +35,7 @@ compare SB-E01 SB-T01 SB-D01
   ask: Kit has both of these in one folder. What has he been given permission to use?
   - All of it. Sol sent it. => "Please do not use this conversation as your opening." It is hard to be clearer than that.
   + The instrumental, with both names on it. => Both records say so: once out loud, and once in the notice.
-  - None of it, until Sol can be asked. => Sol was asked. This is the answer, and it has a yes in it.
+  - None of it, until Sol can be asked. => Sol has said, in both of them. The answer has a yes in it.
   ask: What does the recording not tell you?
   - Whether Kit may make something new with the music. => It says he can. "Something you mean now."
   + Whether Sol would like to hear from him. => It was recorded before. Nobody knows where Sol is, or what Sol would say.
@@ -44,7 +45,7 @@ compare SB-E01 SB-T01 SB-D01
 outcome SB-O01 A new show, on the air
   act: Kit broadcasts the instrumental, with its credit, as the opening of a new show.
   to: The regular music channel
-  sends: The music and one line: "Music by Kit and Sol."
+  sends: The music, and Kit's own opening words, beginning "Music by Kit and Sol."
   outside: This leaves the house. The conversation with Sol is not part of it.
 
 outcome SB-O02 A house-only rehearsal
@@ -112,6 +113,8 @@ scene SB-S03 at kit "Ask Kit about the old show"
   Kit [SB-L008]: If I make a new opening, that is admitting the old one ended.
   if SB-JO
     Jo [SB-L009]: You can still keep it.
+  else
+    You: It can end and still have happened.
   Kit [SB-L010]: I know. I might have to stop living in it.
 
 scene SB-S04 at kit "Ask Kit about tonight's show"
@@ -125,8 +128,8 @@ scene SB-S04 at kit "Ask Kit about tonight's show"
     outcome SB-O01 else choose
     stage
     ~ song | It goes out. Ten seconds of music, two names, four clicks.
-    Kit (on air): Hello. This is a new show.
-    > He takes his hand off the microphone, and it squeaks, and that goes out too.
+    Kit (on air): Music by Kit and Sol. This is a new show.
+    > He takes his hand off the microphone, and it squeaks. He did warn them.
   + [SB-Q01-B] Make the first new show a house-only rehearsal
     Kit [SB-Q01-B]: No transmission tonight. Pull up a chair. I need someone to tell me when I am hiding behind the levels.
     outcome SB-O02 else choose

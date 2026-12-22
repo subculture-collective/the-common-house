@@ -53,7 +53,7 @@ namespace CommonHouse.House
         private Step shown;
         private float letters, waited, fade = 1f, fadeGoal, cardTime, syllableAt;
         private bool staging, castChanged;
-        private int startedFrame = -1, endedFrame = -1;
+        private int startedFrame = -1, endedFrame = -1, pausedFrame = -2;
         private float endedAt = -1f;
         private HouseTarget focus;
 
@@ -80,8 +80,6 @@ namespace CommonHouse.House
         public bool ShowsLog { get; private set; }
         public string SaveProblem { get; private set; }
         public int LettersShown => GameSettings.InstantText ? int.MaxValue : Mathf.FloorToInt(letters);
-        /// <summary>How long the step on screen has been there.</summary>
-        public float StepAge => waited;
 
         public void Configure(FirstPersonMovement player, ModalInputCoordinator input, Camera camera, PauseMenu menu,
             Transform arrival, Transform bed, GameObject airLamp, Transform[] entrances)
@@ -285,8 +283,10 @@ namespace CommonHouse.House
         {
             if (State == null) return;
             var paused = pause.IsOpen;
+            if (paused) pausedFrame = Time.frameCount;
             if (GameSettings.Automated) { if (HouseSmoke.Requested) Tick(default, Time.deltaTime); return; }
-            Tick(paused || SceneFlow.Busy ? default : ReadInput(), paused ? 0f : Time.deltaTime);
+            // The key that closes the menu must not also answer what is under it.
+            Tick(Time.frameCount - pausedFrame <= 1 || SceneFlow.Busy ? default : ReadInput(), paused ? 0f : Time.deltaTime);
         }
 
         private HouseInput ReadInput()
@@ -341,7 +341,7 @@ namespace CommonHouse.House
                     break;
                 case HouseMode.Ending:
                     cardTime += seconds;
-                    if (input.Accept && cardTime > 1.5f) { modal.Release(this); SceneFlow.Go(SceneFlow.Title); Mode = HouseMode.Exploring; }
+                    if (input.Accept && cardTime > 1.5f) SceneFlow.Go(SceneFlow.Title);
                     break;
             }
         }
@@ -395,8 +395,7 @@ namespace CommonHouse.House
                     else if (input.Accept) Keep();
                     return;
                 case StepKind.Outcome:
-                    // Confirming is never the default key repeat of reading: it needs a pause first.
-                    if (input.Accept && waited > 0.4f) Confirm();
+                    if (input.Accept) Confirm();
                     return;
             }
             Type(seconds);
@@ -457,6 +456,8 @@ namespace CommonHouse.House
 
         public void Confirm()
         {
+            // A key or click meant for the line before must not send anything.
+            if (waited <= 0.4f) return;
             var outcome = Run.Outcome;
             Run.Confirm();
             HouseSound.Small("ui-keep");
@@ -561,7 +562,13 @@ namespace CommonHouse.House
             var speaker = Speaker(Run.Current);
             if (speaker != null) return speaker.Face;
             var resident = Residents.FirstOrDefault(item => item.Id == focus.Id && item.Present);
-            return resident != null ? resident.Face : focus.Centre;
+            if (resident != null) return resident.Face;
+            // Something as tall as a door is looked at straight ahead, however close the player stands.
+            var point = focus.Centre;
+            var bounds = focus.GetComponent<Collider>().bounds;
+            var eye = view.transform.position.y;
+            if (eye > bounds.min.y && eye < bounds.max.y) point.y = eye;
+            return point;
         }
 
         private void Type(float seconds)

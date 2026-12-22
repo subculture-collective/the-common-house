@@ -18,7 +18,7 @@ namespace CommonHouse.Persistence
         [SerializeField] private bool developmentEnvironmentEnabled;
         private CaseSaveStore store;
         private string lastStatus = string.Empty;
-        private bool playing;
+        private bool playing, recovered;
         private string kept;
         private float nextCheck;
 
@@ -64,18 +64,28 @@ namespace CommonHouse.Persistence
             if (Time.unscaledTime < nextCheck) return;
             nextCheck = Time.unscaledTime + 0.5f;
             var now = JsonUtility.ToJson(session.State.CaptureSnapshot());
-            if (now == kept) return;
+            if (now == kept || !Save()) return;
             kept = now;
-            if (Save()) lastStatus = string.Empty;
+            lastStatus = string.Empty;
         }
 
         private void StartPlaying()
         {
             playing = true;
             Configure(session, new CaseSaveStore(session.Content, PlayerRoot));
-            lastStatus = string.Empty;
-            if (System.IO.File.Exists(store.SavePath) || System.IO.File.Exists(store.BackupPath)) Load();
-            if (lastStatus.StartsWith("Loaded", StringComparison.Ordinal)) lastStatus = string.Empty;
+            if (System.IO.File.Exists(store.SavePath) || System.IO.File.Exists(store.BackupPath))
+            {
+                var loaded = Load();
+                var whole = loaded && !recovered;
+                lastStatus = whole ? string.Empty : loaded ? "The last save was damaged, so this is the one before it." : "The save could not be read. It has been moved aside.";
+                // The store refuses to write over a damaged save, so it must not stay in the way.
+                if (!whole && System.IO.File.Exists(store.SavePath))
+                {
+                    System.IO.File.Delete(store.SavePath + ".damaged");
+                    System.IO.File.Move(store.SavePath, store.SavePath + ".damaged");
+                }
+            }
+            else lastStatus = string.Empty;
             kept = JsonUtility.ToJson(session.State.CaptureSnapshot());
         }
 
@@ -174,7 +184,8 @@ namespace CommonHouse.Persistence
                 // replacement so derived lists rebuild from loaded facts rather
                 // than from the previous scene state.
                 ResetPresentationForLoadedState();
-                lastStatus = result.RecoveredFromBackup
+                recovered = result.RecoveredFromBackup;
+                lastStatus = recovered
                     ? "Loaded validated backup development save."
                     : "Loaded validated development save.";
                 return true;

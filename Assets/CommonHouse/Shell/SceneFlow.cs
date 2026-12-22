@@ -27,11 +27,7 @@ namespace CommonHouse.Shell
             instance.StartCoroutine(instance.Run(scene));
         }
 
-        public static void Quit()
-        {
-            PlayerPrefs.Save();
-            Application.Quit();
-        }
+        public static void Quit() => Application.Quit();
 
         private IEnumerator Run(string scene)
         {

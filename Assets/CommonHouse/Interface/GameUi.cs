@@ -59,7 +59,7 @@ namespace CommonHouse.Interface
         {
             var size = style.CalcSize(new GUIContent(text)) + new Vector2(Px(20), Px(8));
             var rect = new Rect(Mathf.Round(top.x - size.x / 2f), Mathf.Round(top.y), size.x, size.y);
-            Fill(rect, new Color(Ink.r, Ink.g, Ink.b, 0.72f * opacity));
+            Shade(rect, 0.72f * opacity);
             Text(new Rect(rect.x, rect.y + Px(4), rect.width, rect.height), text, style, new Color(color.r, color.g, color.b, color.a * opacity));
         }
 
@@ -73,10 +73,16 @@ namespace CommonHouse.Interface
             GUI.color = previous;
         }
 
+        /// <summary>
+        /// Darkens what is behind a rectangle. Blending happens in linear light, where a bright window
+        /// shines through a plain 90%, so the opacity is what the eye should see.
+        /// </summary>
+        public static void Shade(Rect rect, float opacity) => Fill(rect, new Color(Ink.r, Ink.g, Ink.b, 1f - Mathf.Pow(1f - Mathf.Clamp01(opacity), 2.2f)));
+
         /// <summary>An ink panel with one coloured edge.</summary>
         public static void Panel(Rect rect, Color accent, float opacity = 0.93f)
         {
-            Fill(rect, new Color(Ink.r, Ink.g, Ink.b, opacity));
+            Shade(rect, opacity);
             Fill(new Rect(rect.x, rect.y, Px(4), rect.height), accent);
         }
 
@@ -98,20 +104,18 @@ namespace CommonHouse.Interface
             }
             Text(new Rect(rect.x + inset, rect.y + Px(7), rect.width - inset - Px(10), rect.height), text, style, selected ? Color.white : Bone);
             var current = Event.current;
-            hovered = rect.Contains(current.mousePosition) && (current.type == EventType.MouseMove || current.delta != Vector2.zero);
-            if (current.type != EventType.MouseDown || current.button != 0 || !rect.Contains(current.mousePosition)) return false;
-            current.Use();
-            return true;
+            hovered = GUI.enabled && rect.Contains(current.mousePosition) && (current.type == EventType.MouseMove || current.delta != Vector2.zero);
+            return Clicked(rect);
         }
 
         public static float RowHeight(string text, float width, GUIStyle style, bool keyed)
             => Height(text, width - Px(24) - (keyed ? Px(26) * GameSettings.TextScale : 0f), style) + Px(14);
 
-        /// <summary>Blocks clicks that no control on top has used, so they do not reach what is underneath.</summary>
+        /// <summary>A click here that nothing on top has used. It does not reach what is underneath.</summary>
         public static bool Clicked(Rect rect)
         {
             var current = Event.current;
-            if (current.type != EventType.MouseDown || current.button != 0 || !rect.Contains(current.mousePosition)) return false;
+            if (!GUI.enabled || current.type != EventType.MouseDown || current.button != 0 || !rect.Contains(current.mousePosition)) return false;
             current.Use();
             return true;
         }

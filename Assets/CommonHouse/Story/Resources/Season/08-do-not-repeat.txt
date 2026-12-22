@@ -34,7 +34,7 @@ compare DR-E01 DR-T01 DR-T02
   ask: The terminal used words that were only ever said in this house. How did it get them?
   - It has been listening to the room. => There is no room audio on that route. There is one uploaded excerpt, and the words are in it.
   - It knew what Min was thinking. => It named its source. Excerpt 14.
-  + They were in the recording Min uploaded. => The manifest lists it. The process points at the same excerpt by number.
+  + They were in the recording Min uploaded. => The manifest lists one conversation excerpt, and the process names a conversation excerpt as its input.
   ask: What can you say about whatever answered?
   - It has agreed to forget. => "Acknowledgment is not proof of deletion." It said so itself, which is either honest or clever.
   + It can respond to something new, and nobody knows what it is. => It could be a process. A person at a keyboard hasn't been completely ruled out either.
@@ -42,13 +42,13 @@ compare DR-E01 DR-T01 DR-T02
   open: What it is, how far it reaches, what it wants, and whether anything it was sent can be taken back.
 
 outcome DR-O01 Keep one narrow door
-  act: Uploads stop, and the recorder is covered. One text-only channel stays open.
+  act: Uploads stay off, and the recorder stays covered. One text-only channel stays open.
   to: Maintenance endpoint NM-14. Who else can read it is not known.
   sends: Invented test text and maintenance instructions, typed by hand. No microphone, no archive, no voices.
-  outside: This is an open route out of the house. The process has acknowledged the limit. That is a claim, not a guarantee.
+  outside: This is an open route out of the house. The process may acknowledge the limit. That would be a claim, not a guarantee.
 
 outcome DR-O02 Close the route
-  act: Uploads stop, the recorder is covered, and the maintenance endpoint is disconnected.
+  act: Uploads stay off, the recorder stays covered, and the maintenance endpoint is disconnected.
   to: Nobody
   sends: Nothing. The evidence stays here.
   outside: No external transmission. Ordinary radio and power are not affected. What has already been sent is not deleted.
@@ -152,6 +152,7 @@ scene DR-C2 at jo "Talk to Jo"
   Jo: I talk to machines all day. I'd be very put out if one started.
 
 scene DR-C3 at dev "Talk to Dev"
+  @needs DR-T02
   @chat
   Dev: "Acknowledgment is not proof of deletion." That is the most honest thing I have ever heard from a server. I do not like it.
 
@@ -168,5 +169,6 @@ scene DR-C6 at ren "Talk to Ren"
   Ren: You don't have to know what a thing is to decide what you'll give it.
 
 scene DR-C7 at min "Talk to Min"
+  @needs DR-T01
   @chat
   Min: It didn't break in. I want to be accurate about that. I left something outside with our names on it.

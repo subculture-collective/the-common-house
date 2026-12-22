@@ -96,7 +96,7 @@ namespace CommonHouse.Shell
         {
             if (!IsOpen || menu == null) return;
             GUI.depth = -10;
-            GameUi.Fill(new Rect(0f, 0f, Screen.width, Screen.height), new Color(GameUi.Ink.r, GameUi.Ink.g, GameUi.Ink.b, 0.72f));
+            GameUi.Shade(new Rect(0f, 0f, Screen.width, Screen.height), 0.72f);
             var width = Mathf.Min(GameUi.Px(470) * Mathf.Lerp(1f, GameSettings.TextScale, 0.6f), Screen.width * 0.5f);
             var left = GameUi.Px(72);
             var heading = GameUi.Style(34, Face.Bold);

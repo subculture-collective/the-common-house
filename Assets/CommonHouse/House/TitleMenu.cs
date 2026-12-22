@@ -48,8 +48,10 @@ namespace CommonHouse.House
             {
                 if (!saves.HasEpisodeStart(i)) continue;
                 var number = i;
-                list.Add(new MenuItem(SeasonLibrary.Season.Episodes[i].Heading, () => StartHouse(HouseLaunch.Kind.Episode, number),
-                    "Goes back to how this episode began. Anything you decided from here on is undone."));
+                list.Add(new MenuItem(SeasonLibrary.Season.Episodes[i].Heading, () => Show(new Menu(
+                    new MenuItem("Keep my season", () => Show(main, null)),
+                    new MenuItem("Go back", () => StartHouse(HouseLaunch.Kind.Episode, number), "Goes back to how this episode began. Anything you decided from here on is undone.")),
+                    "Go back to " + SeasonLibrary.Season.Episodes[number].Title + "?")));
             }
             list.Add(new MenuItem("Back", () => Show(main, null)));
             episodes = new Menu(list.ToArray());

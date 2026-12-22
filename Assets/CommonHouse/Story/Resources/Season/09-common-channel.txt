@@ -26,6 +26,7 @@ source CC-D01 The ledger and the replies
   tag: Present day | crew inspection ledger, and the answers from each station
   Crew (by radio): We approve reports from the staffed endpoints only. No person is crossing the uninspected leg.
   Orchard operator (by radio): We agree to the contact test, not to publish household names.
+  Mara (by radio): South Relay agrees to the test. I'll say what I hear, and what I don't.
   > Under INSPECTED there are two short runs. Under NOT INSPECTED there is one, and it has a gap drawn in it that you recognise.
   limit: What each station has agreed to, and what the crew have seen with their own eyes.
 
@@ -48,12 +49,12 @@ source CC-T02 The contact test
 compare CC-E01 CC-D01 CC-T01
   ask: The proposal says there is a complete line. What does the crew's ledger say?
   - The same. Two sources agree. => They agree about the two short runs. The third comes from an old service table.
-  + The third leg has a gap in it. => The crew stood in front of it. The proposal is describing a cable that used to be there.
+  + The third leg has a gap in it. => The crew stood in front of it. The proposal is working from an older record.
   - The proposal is a trap. => It might be. Everything in it would also be explained by somebody trusting an old record.
   ask: So what can be tested?
   - All three. Somebody could walk the last one and see. => Nobody is a test packet.
   + The two links the crew inspected, with a person at each end. => Everybody involved has said yes to that, and to nothing further.
-  shows: Two links are real and inspected. The third exists only in an old table.
+  shows: Two links have been inspected. The third comes from an old service table, and is not a route anybody can vouch for today.
   open: Who or what is proposing it, whether it can be trusted anywhere else, and whether any of this will ever get anybody home.
 
 outcome CC-O01 Test it, and answer the proposal
@@ -91,9 +92,9 @@ scene CC-S01 at receiver "Open what Orchard has forwarded"
   Min: And then there's this. It came through Orchard, but Orchard didn't write it.
   source CC-T01
   if DR-O01
-    Min: It hasn't come in on the channel we left open. It went round and asked to be introduced. I don't know if that's manners.
+    Min: It hasn't come in on the channel we left open. It's come by way of somebody we know. I can't tell you who's asking, or if that's manners.
   else
-    Min: We closed that door, and it didn't try the handle. It wrote to somebody who'd pass it on. I don't know if that's manners.
+    Min: We closed that door, and nobody has tried the handle. It's come by way of somebody we know. I can't tell you who's asking, or if that's manners.
   > She prints it, so that it can be read without being answered.
 
 scene CC-S02 at reader "Compare the proposal and the ledger"
@@ -145,6 +146,10 @@ scene CC-S04 at receiver "Host the check-in"
 scene CC-S05 at jo "Come and eat"
   @needs CC-DONE
   @goal It is late, and the kitchen light is on.
+  if CC-O01
+    > You came past reception. The shared ledger lies open on the counter, beside a card that says what may be typed to NM-14, and what may not.
+  else
+    > You came past reception. The shared ledger lies open on the counter, with a person's name beside every report. The proposal is there too, in its closed folder, for anyone who asks.
   > There are more chairs than there were. One of them used to be the deputy regional director.
   Jo [CC-L011]: I saved you a place.
   You [CC-L012]: At the desk?
@@ -153,7 +158,7 @@ scene CC-S05 at jo "Come and eat"
   Ren [CC-L014]: When you are ready, someone at Orchard wants to say hello.
   ?
   + In a minute.
-    Ren: No hurry. They can hear you finding a chair.
+    Ren: No hurry. I'll tell them you're finding a chair.
   + Tell them I'm eating.
     Ren: That counts.
 
@@ -162,9 +167,9 @@ scene CC-END at receiver "Say hello to Orchard"
   @goal Someone at Orchard wants to say hello, when you are ready.
   > The radio room is dark apart from one lamp. You sit down. You know where the switch is now. The red light comes on, and you know what it means.
   ~ tune | Static, and then a room, with people in it, a long way off or not.
-  Orchard operator (live): There you are. We've been hearing you move chairs for weeks.
+  Orchard operator (live): There you are. Did you find a chair?
   pause
-  You: Hello.
+  You: Yes. Hello.
   finish
 
 scene CC-C2 at jo "Talk to Jo"
@@ -185,7 +190,7 @@ scene CC-C5 at ivo "Talk to Ivo"
 
 scene CC-C6 at min "Talk to Min"
   @chat
-  Min: It drew a beautiful plan. It just never stood in front of the hole.
+  Min: It's a beautiful plan. Whoever drew it never stood in front of the hole.
 
 scene CC-C7 at ren "Talk to Ren"
   @chat

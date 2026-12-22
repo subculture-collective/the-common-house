@@ -28,7 +28,7 @@ compare SW-E01 SW-T01 SW-T02
   ask: The old message says not to restart B if the bypass is still fitted. Read beside this morning's check, what does it warn about?
   - What will happen if B is restarted today. => It was recorded before the incident. It can't know about today.
   + A bypass that has since been taken out. => There is a blanking plate where it used to be. The warning was real, and it was about a different B.
-  - Nothing. Somebody faked it. => It is Mara's own voice, and she remembers leaving it. Old is not the same as false.
+  - Nothing. Somebody faked it. => It is Mara's own voice. Old is not the same as false.
   ask: So is B safe to restart?
   - Yes. The bypass was the problem, and it is gone. => That is the sentence everybody would like. Mara can't see behind the lower cover.
   + Neither record can say. => One is out of date and the other stops at the lower cover. Somebody still has to look.
@@ -39,7 +39,7 @@ outcome SW-O01 A private check-in
   act: Mara asks Ivo to listen while she reads out the current checklist.
   to: Mara, Ivo, you
   sends: The checklist, and what has not been checked yet.
-  outside: No declaration that the equipment is safe is sent to anyone.
+  outside: No external transmission. Nobody is told that the equipment is safe.
 
 outcome SW-O02 Mara corrects her own report
   act: Mara sends a correction, in her own voice. You do not speak for her.
@@ -143,7 +143,7 @@ scene SW-S05 at ivo "Check in with Ivo"
 scene SW-END at cot "Turn in"
   @needs SW-S05
   @goal Get some sleep.
-  > Somewhere a pump is switched off, and people know that it is. That seems to be the good version.
+  > Somewhere a pump is switched off, and the people beside it know why. That seems to be the good version.
   next
 
 scene SW-C2 at jo "Talk to Jo"
@@ -164,7 +164,10 @@ scene SW-C5 at dev "Talk to Dev"
 
 scene SW-C6 at kit "Talk to Kit"
   @chat
-  Kit: "No biscuit left behind" was me. If South Relay asks, it was policy.
+  if SW-S05
+    Kit: "No biscuit left behind" was me. If South Relay asks again, it was policy.
+  else
+    Kit: I added a line to the request sheet for South Relay. "No biscuit left behind." If anybody asks, it was policy.
 
 scene SW-C7 at ivo "Talk to Ivo"
   @chat

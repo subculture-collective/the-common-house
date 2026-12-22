@@ -2,10 +2,10 @@
 episode IN 0 Arrival
   card: There is a building with its lights on.
 
-cast ren doorstep if !IN-S02 & IN-S00
+cast ren doorstep if IN-OPEN & !IN-S02
 cast ren commons if IN-S02 & !IN-S03
 cast ren kitchen-chair-a if IN-S03
-cast ren reception-side if !IN-S00
+cast ren reception-side if !IN-OPEN
 cast ivo counter if !IN-S04
 cast ivo radio-seat if IN-S04
 cast jo sofa-a if IN-S03
@@ -34,6 +34,7 @@ scene IN-S00 at entrance "Knock"
   Ivo (inside) [IN-L002]: Someone from where?
   Ren (inside) [IN-L003]: I don't know. Get the door.
   ~ door | The lock turns.
+  set IN-OPEN
   stage
 
 scene IN-S01 at ren "Speak to the person at the door"
@@ -178,7 +179,7 @@ scene IN-S07 at ren "Talk to Ren about tomorrow"
     set IN-DESK
   + [IN-L112] I'll think about it.
   Ren [IN-L113]: All right. Get some rest.
-  Ren: Quiet room, end of the corridor. The bed by the far wall is yours for as long as you want it to be. Nobody will move your things.
+  Ren: Quiet room, end of the corridor. The bed by the far wall is yours tonight. Nobody will move your things.
 
 scene IN-END at cot "Lie down"
   @needs IN-S07
@@ -190,7 +191,10 @@ scene IN-END at cot "Lie down"
 scene IN-C1 at jo "Say hello"
   @needs IN-S03
   @chat
-  Jo: You're the chair. I heard Orchard hear you.
+  if IN-S04
+    Jo: You're the chair. Ivo says Orchard heard you sit down.
+  else
+    Jo: You're the chair. We went and found another one.
   Jo: Jo. I fix the radios. If anyone tells you I broke them first, ask to see their evidence.
 
 scene IN-C2 at kit "Say hello"

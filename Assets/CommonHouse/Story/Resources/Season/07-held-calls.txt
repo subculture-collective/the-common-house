@@ -35,7 +35,7 @@ source HC-D01 The queue
 compare HC-E01 HC-T01 HC-D01
   ask: What do the recording and the queue show together?
   + Ivo took a call from somebody he knew ahead of people who had waited longer. => The recording says so, and the queue shows where it went.
-  - Ivo let the other callers go. => The queue shows disconnections with no reasons. The lines were failing. He moved one call; the record can't give you more than that.
+  - Ivo let the other callers go. => The queue shows disconnections, and nothing under REASON. He moved one call. The record can't give you more than that.
   - It was somebody else's decision. => "I know who is on it." It was his.
   ask: And the call Tess took?
   - It proves the oldest caller was all right. => It was answered. The record stops there.
@@ -52,7 +52,7 @@ outcome HC-O01 Ivo tells the house
 outcome HC-O02 Keep the technical record
   act: The redacted queue excerpt goes into the house archive.
   to: Residents of the house
-  sends: What the record shows, staff diversion included. What Ivo has said to you privately stays private, and the gap is left as a gap.
+  sends: What the record shows, staff diversion included. Anything Ivo tells you himself stays with you, and the gap is left as a gap.
   outside: No external transmission.
 
 scene ST-S07 at ren "Help Ren with the wall"
@@ -146,7 +146,7 @@ scene HC-S05 at ivo "Look in at reception"
   if HC-O01
     > A card, in more than one person's handwriting. WHAT HAPPENED HERE. It says that there was a queue, and that it was not answered in order. Beside it there is a second list, headed WHAT WE DON'T KNOW. It is longer, and it has been left room to grow.
   else
-    > A typed card gives the date, the diversion, and the call that Tess took. Underneath, a ruled blank space, and a line in small letters: FOR ANYONE WHO WANTS TO ADD TO THIS. Ren has stopped calling it old paperwork.
+    > A typed card gives the diversion, and the call that Tess took. Underneath, a ruled blank space, and a line in small letters: FOR ANYONE WHO WANTS TO ADD TO THIS. Ren has stopped calling it old paperwork.
   > The chair is the right way up.
   Ivo [HC-L012]: The spare chair is fixed.
   Ren [HC-L013]: Who is it for?

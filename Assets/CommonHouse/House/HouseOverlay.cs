@@ -16,6 +16,7 @@ namespace CommonHouse.House
         private readonly Dictionary<string, Texture2D> images = new Dictionary<string, Texture2D>();
         private float documentScroll;
         private Step scrolledFor;
+        private Rect goalsPanel;
 
         // Camera clips are sheets of frames: columns, rows, frames per second.
         private static readonly Dictionary<string, (int Columns, int Rows, float Rate)> Clips = new Dictionary<string, (int, int, float)>
@@ -63,7 +64,7 @@ namespace CommonHouse.House
             GameUi.Fill(new Rect(centre.x - size / 2f, centre.y - size / 2f, size, size), active ? GameUi.Teal : new Color(1f, 1f, 1f, 0.5f));
             if (!active) return;
             var busy = prompt.EndsWith(" is busy", System.StringComparison.Ordinal);
-            GameUi.Tag(new Vector2(centre.x, centre.y + Px(24)), busy ? prompt : "[E]  " + prompt, GameUi.Style(20, Face.Bold, TextAnchor.UpperCenter), busy ? GameUi.Dim : GameUi.Bone);
+            GameUi.Tag(new Vector2(centre.x, centre.y + Px(110)), busy ? prompt : "[E]  " + prompt, GameUi.Style(20, Face.Bold, TextAnchor.UpperCenter), busy ? GameUi.Dim : GameUi.Bone);
         }
 
         private void DrawGoals(float strength)
@@ -84,7 +85,8 @@ namespace CommonHouse.House
             foreach (var goal in goals.Skip(1).Take(3)) rows.Add((goal.Goal, GameUi.Style(16), GameUi.Yellow));
             if (director.State.EpisodeNumber == 0) rows.Add(("[H] Show me where   [N] Notebook   [Esc] Menu", GameUi.Style(14, Face.Mono), GameUi.Dim));
             var heights = rows.Select(row => GameUi.Height(row.Text, width, row.Style) + Px(3)).ToArray();
-            GameUi.Panel(new Rect(Px(20), Px(20), width + Px(32), heights.Sum() + Px(20)), WithAlpha(rows[0].Color, alpha), 0.72f * alpha);
+            goalsPanel = new Rect(Px(20), Px(20), width + Px(32), heights.Sum() + Px(20));
+            GameUi.Panel(goalsPanel, WithAlpha(rows[0].Color, alpha), 0.72f * alpha);
             var y = Px(30);
             for (var i = 0; i < rows.Count; i++)
             {
@@ -118,6 +120,8 @@ namespace CommonHouse.House
                 position = new Vector2(screen.x < W / 2f ? W - margin : margin, H - margin * 2f);
             }
             position = new Vector2(Mathf.Clamp(position.x, margin, W - margin), Mathf.Clamp(position.y, margin, H - margin * 2f));
+            // Stay clear of the list of goals in the top left corner.
+            if (position.x < goalsPanel.xMax + margin) position.y = Mathf.Max(position.y, goalsPanel.yMax + margin / 2f);
             var size = Px(9) * (1f + 0.12f * Mathf.Sin(Time.unscaledTime * 4f));
             var matrix = GUI.matrix;
             GUIUtility.RotateAroundPivot(45f, position);
@@ -323,7 +327,7 @@ namespace CommonHouse.House
                 var step = source.Steps[i];
                 var current = run.SourceStep == step;
                 var text = HouseNotebook.Line(step);
-                if (current) text = text.Substring(0, Mathf.Clamp(text.Length - step.Text.Length + director.LettersShown, 0, text.Length));
+                if (current && director.LettersShown < step.Text.Length) text = text.Substring(0, text.Length - step.Text.Length + director.LettersShown);
                 lines.Add((text, current ? GameUi.Bone : new Color(0.72f, 0.74f, 0.71f)));
             }
             var finished = run.SourceStep == null;

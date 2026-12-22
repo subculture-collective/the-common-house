@@ -31,7 +31,7 @@ namespace CommonHouse.Editor
         /// <summary>Where people can be: x, z, heading, seated, and what they do there.</summary>
         private static readonly (string Id, float X, float Z, float Heading, bool Seated, string Idle)[] Spots =
         {
-            ("doorstep", 0f, -16.7f, 180f, false, null),
+            ("doorstep", 0.1f, -15.2f, 180f, false, null),
             ("reception-side", 1.2f, -13.3f, 200f, false, null),
             ("counter", 3.1f, -15.4f, 0f, false, "looking-down"),
             ("commons", -1.5f, -10.6f, 165f, false, null),
@@ -146,8 +146,8 @@ namespace CommonHouse.Editor
             if (!playable) { UnityEngine.Object.DestroyImmediate(open); return; }
             Target(closed.transform, "entrance", new Vector3(half, 1.25f, 0f), new Vector3(half * 2f, 2.4f, 0.12f), Vector3.up * 0.3f);
             Target(open.transform, "door", new Vector3(half, 1.25f, 0f), new Vector3(half * 2f, 2.4f, 0.12f), Vector3.up * 0.3f);
-            Trace(conversion, "!IN-S00", closed);
-            Trace(conversion, "IN-S00", open);
+            Trace(conversion, "!IN-OPEN", closed);
+            Trace(conversion, "IN-OPEN", open);
         }
 
         private static GameObject Leaf(Transform parent, string name, Vector3 hinge, float yaw, float width, bool glowing)
