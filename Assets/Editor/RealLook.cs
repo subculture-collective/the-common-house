@@ -27,12 +27,20 @@ namespace CommonHouse.Editor
         public const string ProfilePath = Root + "/RealLightVolumeProfile.asset";
         /// <summary>Lines drawn at most; larger screens are filled by HDRP's temporal upscaler.</summary>
         public const int Lines = 1080;
+        /// <summary>Unity's "Ignore Raycast" layer, for air that belongs to one part of a place.</summary>
+        internal const int AirLayer = 2;
 
         // Real light shows where decimation broke these, and the player stands right beside them.
         private static readonly string[] DetailedProps =
         {
             "dining_table", "metal_office_desk", "painted_wooden_cabinet", "vintage_radio_transceiver",
             "portable_cassette_player", "pot_enamel_01", "vintage_electric_kettle", "wall_clock", "clipboard", "binder_notebook",
+            // The rest of the building, which was never in the retro look.
+            "vintage_day_bed", "ArmChair_01", "ClassicNightstand_01",
+            "mantel_clock_01", "alarm_clock_01", "tea_set_01", "vintage_suitcase", "worn_metal_rack", "vintage_wooden_drawer_01",
+            "SchoolChair_01", "caged_hanging_light", "power_box_01", "utility_box_01", "planter_box_01",
+            "potted_plant_01", "potted_plant_02", "watering_can_metal_01", "wooden_bucket_01", "plastic_crate_01", "Television_01", "boombox",
+            "desk_lamp_arm_01", "garden_gloves_01", "metal_toolbox", "round_wooden_table_01", "rubber_boots",
         };
 
         /// <summary>Turns on what this look needs in the HDRP asset.</summary>
@@ -53,7 +61,8 @@ namespace CommonHouse.Editor
         {
             foreach (var holder in root.GetComponentsInChildren<Transform>(true).Where(item => DetailedProps.Any(prop => item.name == "Prop: " + prop)).ToList())
             {
-                OutpostProps.Place(holder.parent, holder.name.Substring("Prop: ".Length), holder.position, -holder.forward);
+                var restored = OutpostProps.Place(holder.parent, holder.name.Substring("Prop: ".Length), holder.position, -holder.forward);
+                restored.transform.localScale = holder.localScale;
                 UnityEngine.Object.DestroyImmediate(holder.gameObject);
             }
         }
@@ -83,6 +92,7 @@ namespace CommonHouse.Editor
             data.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing;
             data.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High;
             data.backgroundColorHDR = new Color(0.06f, 0.09f, 0.21f);
+            data.volumeLayerMask |= 1 << AirLayer;
             var screen = camera.GetComponent<RetroScreen>();
             screen.lines = Lines;
             screen.temporal = true;
@@ -153,6 +163,50 @@ namespace CommonHouse.Editor
             return made[source] = material;
         }
 
+        /// <summary>The same cloth in another colour.</summary>
+        internal static Material Dyed(Material source, string name, Color colour)
+        {
+            var path = MaterialRoot + "/" + name + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null) AssetDatabase.CreateAsset(material = new Material(source), path);
+            material.SetColor("_BaseColor", colour);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        /// <summary>Glass to look through. It takes no part in the retro conversion, which only knows solid surfaces.</summary>
+        internal static Material ClearGlass(Color tint)
+        {
+            var name = "ClearGlass-" + ColorUtility.ToHtmlStringRGBA(tint);
+            var path = MaterialRoot + "/" + name + ".mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material != null) return material;
+            material = new Material(Shader.Find("HDRP/Lit")) { name = name };
+            HDMaterial.SetSurfaceType(material, true);
+            material.SetColor("_BaseColor", tint);
+            material.SetFloat("_Metallic", 0f);
+            material.SetFloat("_Smoothness", 0.72f);
+            material.SetFloat("_EnableBlendModePreserveSpecularLighting", 0f);
+            HDMaterial.ValidateMaterial(material);
+            AssetDatabase.CreateAsset(material, path);
+            return material;
+        }
+
+        /// <summary>Dark glass seen from outside by day, which shows the sky.</summary>
+        internal static Material Mirror(Color tint)
+        {
+            var path = MaterialRoot + "/Mirror.mat";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material != null) return material;
+            material = new Material(Shader.Find("HDRP/Lit")) { name = "Mirror" };
+            material.SetColor("_BaseColor", tint);
+            material.SetFloat("_Metallic", 1f);
+            material.SetFloat("_Smoothness", 0.94f);
+            HDMaterial.ValidateMaterial(material);
+            AssetDatabase.CreateAsset(material, path);
+            return material;
+        }
+
         /// <summary>Small textures keep their square edges; pictures are smoothed. The retro shader ignores this setting.</summary>
         private static void Filter(Texture texture)
         {
@@ -193,19 +247,33 @@ namespace CommonHouse.Editor
                         light.intensity *= 0.33f;
                     }
                 }
-                data.EnableShadows(true);
-                data.SetShadowResolutionOverride(true);
                 var small = light.name.EndsWith("lamp", StringComparison.Ordinal) || light.name == "Porch light";
-                data.SetShadowResolution(light.type == LightType.Directional ? 2048 : 512);
-                data.shapeRadius = 0.07f;
+                Shade(data, true, !small);
+                if (light.type == LightType.Directional) data.SetShadowResolution(2048);
+                if (light.name == "Porch light") data.lightlayersMask |= (UnityEngine.Rendering.HighDefinition.RenderingLayerMask)People;
+            }
+        }
+
+        /// <summary>
+        /// Sets how a lamp throws shadows. Fifteen lamps drawing the house again each frame is too slow, so most
+        /// keep one picture of what stands still around them, and people cast shadows only from those that move.
+        /// </summary>
+        internal static void Shade(HDAdditionalLightData data, bool shadows, bool moving)
+        {
+            data.EnableShadows(shadows);
+            data.shapeRadius = 0.07f;
+            data.affectsVolumetric = true;
+            data.volumetricDimmer = 0.35f;
+            if (shadows)
+            {
+                data.SetShadowResolutionOverride(true);
+                data.SetShadowResolution(512);
                 data.shadowNearPlane = 0.08f;
-                data.affectsVolumetric = true;
-                data.volumetricDimmer = 0.35f;
-                // The small lamps' shadows leave people out, so their light would come through a head and out at the mouth.
-                if (!small || light.name == "Porch light") data.lightlayersMask |= (UnityEngine.Rendering.HighDefinition.RenderingLayerMask)People;
-                if (!small) continue;
-                // Fifteen lamps drawing the house again each frame is too slow. The small ones keep one picture of
-                // what stands still around them, so people cast shadows from the room lamps only.
+            }
+            // The still lamps' shadows leave people out, so their light would come through a head and out at the mouth.
+            if (moving) data.lightlayersMask |= (UnityEngine.Rendering.HighDefinition.RenderingLayerMask)People;
+            else if (shadows)
+            {
                 data.shadowUpdateMode = ShadowUpdateMode.OnEnable;
                 data.linkShadowLayers = false;
                 data.SetShadowLightLayer((UnityEngine.Rendering.HighDefinition.RenderingLayerMask)StillThings);
@@ -235,7 +303,7 @@ namespace CommonHouse.Editor
         }
 
         /// <summary>Rendering layers: whatever never moves or appears later, and the residents.</summary>
-        private const uint StillThings = 2, People = 4;
+        internal const uint StillThings = 2, People = 4;
 
         private static bool Still(Transform item)
         {
@@ -257,17 +325,9 @@ namespace CommonHouse.Editor
                 GameObjectUtility.SetStaticEditorFlags(renderer.gameObject, StaticEditorFlags.ContributeGI);
                 renderer.receiveGI = ReceiveGI.LightProbes;
             }
-            foreach (var light in root.GetComponentsInChildren<Light>().Where(item => item.name != "Face light")) light.lightmapBakeType = LightmapBakeType.Mixed;
+            foreach (var light in root.GetComponentsInChildren<Light>().Where(item => item.name != "Face light" && Still(item.transform))) light.lightmapBakeType = LightmapBakeType.Mixed;
 
-            var probes = new GameObject("Bounced light").AddComponent<ProbeVolume>();
-            probes.transform.SetParent(root, false);
-            probes.transform.position = new Vector3(0f, 1.5f, -6f);
-            probes.mode = ProbeVolume.Mode.Local;
-            probes.size = new Vector3(28f, 3f, 20f);
-            probes.fillEmptySpaces = true;
-            // The rooms are small enough for an even grid.
-            probes.overridesSubdivLevels = true;
-            probes.lowestSubdivLevelOverride = probes.highestSubdivLevelOverride = 0;
+            Bounced(root, new Vector3(0f, 1.5f, -6f), new Vector3(28f, 3f, 20f));
 
             var settings = Kept<LightingSettings>(Root + "/" + name + "Lighting.lighting");
             settings.bakedGI = true;
@@ -312,6 +372,20 @@ namespace CommonHouse.Editor
             AssetDatabase.SaveAssets();
         }
 
+        /// <summary>Marks a room whose bounced light is worked out by <see cref="Bake"/>.</summary>
+        internal static void Bounced(Transform parent, Vector3 middle, Vector3 size)
+        {
+            var probes = new GameObject("Bounced light").AddComponent<ProbeVolume>();
+            probes.transform.SetParent(parent, false);
+            probes.transform.localPosition = middle;
+            probes.mode = ProbeVolume.Mode.Local;
+            probes.size = size;
+            probes.fillEmptySpaces = true;
+            // The rooms are small enough for an even grid.
+            probes.overridesSubdivLevels = true;
+            probes.lowestSubdivLevelOverride = probes.highestSubdivLevelOverride = 0;
+        }
+
         private static T Kept<T>(string path) where T : UnityEngine.Object, new()
         {
             var asset = AssetDatabase.LoadAssetAtPath<T>(path);
@@ -321,11 +395,33 @@ namespace CommonHouse.Editor
             return asset;
         }
 
-        private static VolumeProfile Profile()
+        /// <summary>Changes only what is named in one part of a profile.</summary>
+        internal static void Override<T>(VolumeProfile profile, Action<T> settings) where T : VolumeComponent
+            => settings(profile.TryGet<T>(out var part) ? part : profile.Add<T>(false));
+
+        /// <summary>A profile for one place, kept beside the house's own.</summary>
+        internal static VolumeProfile Profile(string name, Action<VolumeProfile> settings) => Saved(Root + "/" + name + ".asset", settings);
+
+        private static VolumeProfile Profile() => Saved(ProfilePath, HouseAir);
+
+        private static VolumeProfile Saved(string path, Action<VolumeProfile> settings)
         {
-            AssetDatabase.DeleteAsset(ProfilePath);
+            AssetDatabase.DeleteAsset(path);
             var profile = ScriptableObject.CreateInstance<VolumeProfile>();
-            AssetDatabase.CreateAsset(profile, ProfilePath);
+            AssetDatabase.CreateAsset(profile, path);
+            settings(profile);
+            foreach (var component in profile.components)
+            {
+                component.name = component.GetType().Name;
+                AssetDatabase.AddObjectToAsset(component, profile);
+            }
+            EditorUtility.SetDirty(profile);
+            AssetDatabase.SaveAssets();
+            return profile;
+        }
+
+        private static void HouseAir(VolumeProfile profile)
+        {
             var exposure = profile.Add<Exposure>(true);
             exposure.mode.value = ExposureMode.Fixed;
             exposure.fixedExposure.value = 3.8f;
@@ -363,14 +459,6 @@ namespace CommonHouse.Editor
             profile.Add<Tonemapping>(true).mode.value = TonemappingMode.Neutral;
             var colours = profile.Add<ColorAdjustments>(true);
             colours.contrast.value = 18f;
-            foreach (var component in profile.components)
-            {
-                component.name = component.GetType().Name;
-                AssetDatabase.AddObjectToAsset(component, profile);
-            }
-            EditorUtility.SetDirty(profile);
-            AssetDatabase.SaveAssets();
-            return profile;
         }
     }
 }

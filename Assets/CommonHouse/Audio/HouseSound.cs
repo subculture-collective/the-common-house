@@ -18,6 +18,7 @@ namespace CommonHouse.Audio
         private float musicLevel;
         // Music is long enough to render away from the main thread.
         private Task<float[]> rendering;
+        private string renderingName;
 
         private static HouseSound Instance
         {
@@ -48,9 +49,10 @@ namespace CommonHouse.Audio
         {
             if (rendering != null && rendering.IsCompleted)
             {
-                if (musicName != null) clips[musicName] = Make(musicName, rendering.Result);
+                clips[renderingName] = Make(renderingName, rendering.Result);
                 rendering = null;
-                StartMusic();
+                // Something else may have been asked for meanwhile.
+                if (musicName == renderingName) StartMusic();
             }
             var goal = musicName == null ? 0f : musicLevel * GameSettings.Music;
             music.volume = Mathf.MoveTowards(music.volume, goal, Time.unscaledDeltaTime * 0.4f);
@@ -103,7 +105,11 @@ namespace CommonHouse.Audio
             self.musicName = name;
             if (name == null) return;
             if (self.clips.ContainsKey(name)) self.StartMusic();
-            else self.rendering = Task.Run(() => SoundBank.Render(name));
+            else if (self.renderingName != name || self.rendering == null)
+            {
+                self.renderingName = name;
+                self.rendering = Task.Run(() => SoundBank.Render(name));
+            }
         }
 
         private void StartMusic()
@@ -127,6 +133,10 @@ namespace CommonHouse.Audio
                 case "Min": return (247f, 0.4f);
                 case "Dev": return (147f, 0.55f);
                 case "Kit": return (175f, 0.8f);
+                case "Nell": return (220f, 0.6f);
+                case "Sable": return (165f, 0.65f);
+                case "Mara": return (185f, 0.5f);
+                case "Colin": return (131f, 0.35f);
                 case "You": return (208f, 0.3f);
             }
             var hash = 17;

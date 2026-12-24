@@ -11,7 +11,7 @@ using UnityEngine;
 
 namespace CommonHouse.House
 {
-    /// <summary>The first screen: continue, start again, go back to an episode, or open the case file.</summary>
+    /// <summary>The first screen: continue, start again, go back to a chapter, or open the case file.</summary>
     public sealed class TitleMenu : MonoBehaviour
     {
         [SerializeField] private Transform view;
@@ -41,16 +41,16 @@ namespace CommonHouse.House
             saves = store;
             settings = Menu.Settings(() => Show(main, null));
             confirm = new Menu(
-                new MenuItem("Keep my season", () => Show(main, null)),
-                new MenuItem("Start again", () => StartHouse(HouseLaunch.Kind.New), "The season you have now is moved aside on this computer, not deleted."));
+                new MenuItem("Keep my game", () => Show(main, null)),
+                new MenuItem("Start again", () => StartHouse(HouseLaunch.Kind.New), "The game you have now is moved aside on this computer, not deleted."));
             var list = new List<MenuItem>();
             for (var i = 0; i < SeasonLibrary.Season.Episodes.Count; i++)
             {
                 if (!saves.HasEpisodeStart(i)) continue;
                 var number = i;
                 list.Add(new MenuItem(SeasonLibrary.Season.Episodes[i].Heading, () => Show(new Menu(
-                    new MenuItem("Keep my season", () => Show(main, null)),
-                    new MenuItem("Go back", () => StartHouse(HouseLaunch.Kind.Episode, number), "Goes back to how this episode began. Anything you decided from here on is undone.")),
+                    new MenuItem("Keep my game", () => Show(main, null)),
+                    new MenuItem("Go back", () => StartHouse(HouseLaunch.Kind.Episode, number), "Goes back to how this chapter began. Anything you decided from here on is undone.")),
                     "Go back to " + SeasonLibrary.Season.Episodes[number].Title + "?")));
             }
             list.Add(new MenuItem("Back", () => Show(main, null)));
@@ -61,8 +61,8 @@ namespace CommonHouse.House
                 new MenuItem("Back", () => Show(main, null)));
             var items = new List<MenuItem>();
             if (saves.Exists) items.Add(new MenuItem("Continue", () => StartHouse(HouseLaunch.Kind.Continue), Where()));
-            items.Add(new MenuItem("New season", () => { if (saves.Exists) Show(confirm, "Start a new season?"); else StartHouse(HouseLaunch.Kind.New); }));
-            if (list.Count > 1) items.Add(new MenuItem("Episodes", () => Show(episodes, "Episodes")));
+            items.Add(new MenuItem("New game", () => { if (saves.Exists) Show(confirm, "Start a new game?"); else StartHouse(HouseLaunch.Kind.New); }));
+            if (list.Count > 1) items.Add(new MenuItem("Chapters", () => Show(episodes, "Chapters")));
             items.Add(new MenuItem("Case file: " + CaseTitle, () => { if (CaseSaves.Any(File.Exists)) Show(caseFile, CaseTitle); else OpenCase(); }, "A separate investigation, with its own notebook and its own save."));
             items.Add(new MenuItem("Settings", () => Show(settings, "Settings")));
             items.Add(new MenuItem("Quit", SceneFlow.Quit));
@@ -94,7 +94,7 @@ namespace CommonHouse.House
             try
             {
                 var state = saves.Load(out _);
-                return state.Finished ? "The season is finished. The house is still up." : state.Episode.Heading;
+                return state.Finished ? "You have finished it. The house is still up." : state.Episode.Heading;
             }
             catch (Exception exception) when (exception is InvalidOperationException || exception is IOException || exception is UnauthorizedAccessException)
             {
@@ -122,7 +122,7 @@ namespace CommonHouse.House
             // A slow drift, as if somebody were standing there making up their mind.
             view.position = home + new Vector3(Mathf.Sin(age * 0.11f) * 0.45f, Mathf.Sin(age * 0.17f) * 0.06f, Mathf.Sin(age * 0.07f) * 0.6f);
             if (GameSettings.Automated || SceneFlow.Busy) return;
-            if (Input.GetKeyDown(KeyCode.Escape) && current != main) { HouseSound.Small("ui-back"); Show(main, null); }
+            if ((Input.GetKeyDown(KeyCode.Escape) || Pad.Pressed(PadButton.B)) && current != main) { HouseSound.Small("ui-back"); Show(main, null); }
             else current.ReadKeys();
         }
 
