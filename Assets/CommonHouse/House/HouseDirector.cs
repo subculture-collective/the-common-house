@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace CommonHouse.House
 {
-    public enum HouseMode { Card, Exploring, Picking, Scene, Notebook, Ending }
+    public enum HouseMode { Card, Exploring, Picking, Scene, Dial, Notebook, Ending }
 
     public struct HouseInput
     {
@@ -20,13 +20,17 @@ namespace CommonHouse.House
         public int Move;
         /// <summary>1 to 9 for a numbered option, otherwise 0.</summary>
         public int Number;
+        /// <summary>The 0 key, which only the switchboard's two-figure lines need.</summary>
+        public bool Zero;
+        /// <summary>The radio dial, for as long as a key is held: -1 is down and 1 is up.</summary>
+        public float Tune;
         /// <summary>Notebook sections.</summary>
         public int Turn;
         public float Scroll;
     }
 
     /// <summary>
-    /// Runs the season in the house: which scene is open, who is where, what has been saved. The rules of
+    /// Runs the story in the building: which scene is open, who is where, what has been saved. The rules of
     /// a scene are in <see cref="SceneRun"/>; this class adds time, people, sound, and the player's view.
     /// </summary>
     public sealed class HouseDirector : MonoBehaviour, IModalPanel
@@ -36,23 +40,39 @@ namespace CommonHouse.House
         private const float NoticeSeconds = 4f;
         private const float WhereSeconds = 8f;
         private const float TalkDistance = 8f;
+        public const float LowestFrequency = 87.5f, HighestFrequency = 108f;
+        private const float DialSpeed = 2.6f;
+        /// <summary>How close the needle has to be, in megahertz, before a station can be heard at all.</summary>
+        private const float StationWidth = 0.6f;
+        private const float RingSeconds = 2.6f;
+        private const float ToneReach = 16f;
+        /// <summary>How fast a controller moves through a page, in pixels a second.</summary>
+        private const float PadScroll = 900f;
+        private const string PadControls =
+            "[Left stick]  Walk\n[Right stick]  Look, or move through a page\n[E]  Use, talk, go on\n[D-pad or left stick]  Choose an answer\n[Escape]  Go back\n[N]  Notebook, or what was said\n[H]  Show me where to go\n[Esc]  Menu";
 
         [SerializeField] private FirstPersonMovement movement;
         [SerializeField] private ModalInputCoordinator modal;
         [SerializeField] private Camera view;
         [SerializeField] private PauseMenu pause;
         [SerializeField] private Transform arrivalPoint;
+        [SerializeField] private Transform stepPoint;
         [SerializeField] private Transform bedPoint;
         [SerializeField] private GameObject onAirLamp;
-        [SerializeField] private Transform[] doorways;
 
         private readonly Dictionary<string, HouseTarget> targets = new Dictionary<string, HouseTarget>();
         private readonly Dictionary<string, HouseSpot> spots = new Dictionary<string, HouseSpot>();
+        private readonly Dictionary<string, HousePlace> places = new Dictionary<string, HousePlace>();
+        private HouseRoutes routes;
         private HouseTrace[] traces;
         private SeasonSaveStore store;
         private Step shown;
-        private float letters, waited, fade = 1f, fadeGoal, cardTime, syllableAt, settling;
-        private bool staging, castChanged;
+        private float letters, waited, fade = 1f, fadeGoal, cardTime, syllableAt, settling, rungAt, typedAt = -9f;
+        private readonly Dictionary<string, HouseSpot> beside = new Dictionary<string, HouseSpot>();
+        private bool staging, castChanged, dialing, toneOn;
+        private int typed, lastLine = 1;
+        private Vector3 leftFrom;
+        private float leftHeading;
         private int startedFrame = -1, endedFrame = -1, pausedFrame = -2;
         private float endedAt = -1f;
         private HouseTarget focus;
@@ -65,6 +85,8 @@ namespace CommonHouse.House
         public IReadOnlyList<HouseResident> Residents { get; private set; }
         public IReadOnlyCollection<HouseTarget> Targets => targets.Values;
         public IReadOnlyCollection<HouseSpot> Spots => spots.Values;
+        public IReadOnlyCollection<HousePlace> AllPlaces => places.Values;
+        public HousePlace Place => State == null ? null : places[State.Place];
         public HouseNotebook Notebook { get; private set; }
         public Camera View => view;
         public PauseMenu Pause => pause;
@@ -78,20 +100,41 @@ namespace CommonHouse.House
         public float WhereLeft { get; private set; }
         public float GoalAge { get; private set; }
         public bool ShowsLog { get; private set; }
+        /// <summary>Where the needle of the radio stands.</summary>
+        public float Frequency { get; private set; } = 94.2f;
+        /// <summary>The programme under the needle, or null.</summary>
+        public Scene Tuned { get; private set; }
+        /// <summary>0 is hiss and 1 is a clear station.</summary>
+        public float Reception { get; private set; }
+        /// <summary>How loud the tone on the line is from here, 0 to 1; below 0 there is none to follow.</summary>
+        public float Tone { get; private set; } = -1f;
+        /// <summary>Whether what is on screen is about the board: a call, or a lamp in a scene that works it.</summary>
+        public bool ShowsBoard
+        {
+            get
+            {
+                if (Run == null || Run.IsOver) return false;
+                if (IsCall(Run.Current)) return true;
+                if (!Run.Scene.Steps.Any(step => IsCall(step) || step.Kind == StepKind.Lamp)) return false;
+                for (var line = 1; line <= Switchboard.LineCount; line++) if (State.Board[line] != LampState.Off) return true;
+                return false;
+            }
+        }
+        private static bool IsCall(Step step) => step.Kind == StepKind.Ring || step.Kind == StepKind.Connect || step.Kind == StepKind.Listen;
         public string SaveProblem { get; private set; }
         public int LettersShown => GameSettings.InstantText ? int.MaxValue : Mathf.FloorToInt(letters);
 
         public void Configure(FirstPersonMovement player, ModalInputCoordinator input, Camera camera, PauseMenu menu,
-            Transform arrival, Transform bed, GameObject airLamp, Transform[] entrances)
+            Transform arrival, Transform step, Transform bed, GameObject airLamp)
         {
             movement = player;
             modal = input;
             view = camera;
             pause = menu;
             arrivalPoint = arrival;
+            stepPoint = step;
             bedPoint = bed;
             onAirLamp = airLamp;
-            doorways = entrances;
         }
 
         private void Awake()
@@ -101,7 +144,9 @@ namespace CommonHouse.House
                 targets.Add(target.Id, target);
                 target.Director = this;
             }
-            foreach (var spot in FindObjectsByType<HouseSpot>(FindObjectsSortMode.None)) spots.Add(spot.Id, spot);
+            foreach (var spot in FindObjectsByType<HouseSpot>(FindObjectsInactive.Include, FindObjectsSortMode.None)) spots.Add(spot.Id, spot);
+            foreach (var place in FindObjectsByType<HousePlace>(FindObjectsInactive.Include, FindObjectsSortMode.None)) places.Add(place.Id, place);
+            routes = GetComponent<HouseRoutes>();
             traces = FindObjectsByType<HouseTrace>(FindObjectsInactive.Include, FindObjectsSortMode.None);
             Residents = FindObjectsByType<HouseResident>(FindObjectsSortMode.None).OrderBy(item => item.Id, StringComparer.Ordinal).ToArray();
             foreach (var resident in Residents) resident.SetPlayer(view.transform, movement.GetComponent<Collider>());
@@ -109,8 +154,6 @@ namespace CommonHouse.House
 
         private void Start()
         {
-            // Traces come and go, the front door among them, so routes ignore them.
-            GetComponent<HouseRoutes>()?.Build(Residents.Select(item => item.transform).Concat(traces.Select(item => item.Content)).Append(movement.transform), bedPoint.position);
             // Tests start a state of their own.
             if (State != null || GameSettings.Automated && !HouseSmoke.Requested) return;
             Launch(SeasonLibrary.Saves);
@@ -123,7 +166,11 @@ namespace CommonHouse.House
             try
             {
                 if (HouseLaunch.Request == HouseLaunch.Kind.New) saves.SetAside();
-                else if (HouseLaunch.Request == HouseLaunch.Kind.Episode) state = saves.LoadEpisodeStart(HouseLaunch.Episode);
+                else if (HouseLaunch.Request == HouseLaunch.Kind.Episode)
+                {
+                    state = saves.LoadEpisodeStart(HouseLaunch.Episode);
+                    saves.KeepCopy();
+                }
                 else if (saves.Exists)
                 {
                     state = saves.Load(out var fromBackup);
@@ -134,7 +181,12 @@ namespace CommonHouse.House
             {
                 // Never overwrite a save that could not be read.
                 Tell("The save could not be read. It has been moved aside.");
-                saves.SetAside();
+                try { saves.SetAside(); }
+                catch (Exception stuck) when (stuck is IOException || stuck is UnauthorizedAccessException)
+                {
+                    Tell("The old save cannot be read or moved, so this game is not being saved.");
+                    saves = null;
+                }
             }
             // Coming back to the scene later continues instead of repeating the request.
             HouseLaunch.Set(HouseLaunch.Kind.Continue);
@@ -150,7 +202,8 @@ namespace CommonHouse.House
             State.Changed += OnChanged;
             Notebook = new HouseNotebook(State);
             Run = null;
-            pause.QuitNote = store == null ? null : "The season saves itself as you go.";
+            pause.PadControls = PadControls;
+            pause.QuitNote = store == null ? null : "The game saves itself as you go.";
             HouseSound.Music(null);
             StartEpisode();
         }
@@ -177,7 +230,7 @@ namespace CommonHouse.House
             }
             catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
             {
-                SaveProblem = "The season could not be saved: " + exception.Message;
+                SaveProblem = "The game could not be saved: " + exception.Message;
             }
         }
 
@@ -191,9 +244,38 @@ namespace CommonHouse.House
             fade = fadeGoal = 1f;
             modal.TryOpen(this);
             if (onAirLamp != null) onAirLamp.SetActive(false);
-            var start = State.EpisodeNumber == 0 && !State.Has("IN-S03") ? arrivalPoint : bedPoint;
-            movement.Place(start.position, start.eulerAngles.y);
+            dialing = false;
+            Enter(State.Place);
+            var start = State.EpisodeNumber > 0 || State.Has("IN-S03") ? bedPoint : State.Has("IN-S01") ? stepPoint : arrivalPoint;
+            movement.Place(start.position, start.eulerAngles.y, start.eulerAngles.x);
+            ClearPlayer();
+        }
+
+        /// <summary>Switches on the place the story has the player in, and puts them where somebody from there comes in.</summary>
+        private void Enter(string from)
+        {
+            var place = Place;
+            var recording = Places.IsRecording(place.Id);
+            if (recording && !Places.IsRecording(from))
+            {
+                leftFrom = movement.transform.position;
+                leftHeading = movement.transform.eulerAngles.y;
+            }
+            foreach (var item in places.Values) item.gameObject.SetActive(item == place);
+            foreach (var trace in traces) trace.Refresh(State);
+            Physics.SyncTransforms();
+            // Traces come and go, the front door among them, so routes ignore them.
+            routes.Enter(place, Residents.Select(item => item.transform).Concat(traces.Select(item => item.Content)).Append(movement.transform));
+            // Whoever takes a headset off is still where they put it on.
+            if (Places.IsRecording(from) && !recording) movement.Place(leftFrom, leftHeading);
+            else
+            {
+                var entrance = place.EntranceFrom(from);
+                movement.Place(entrance.position, entrance.eulerAngles.y);
+            }
             Recast(true);
+            if (recording) Notice = null;
+            else if (from != place.Id && !Places.IsRecording(from)) Tell(place.Title);
         }
 
         public string PromptAt(string target)
@@ -230,7 +312,8 @@ namespace CommonHouse.House
                 if (resident.State == HouseResident.Stance.Walking && !Visible(resident.Face)) resident.PlaceAt(resident.Spot);
             Run = new SceneRun(State, scene);
             settling = 1f;
-            foreach (var resident in Residents) resident.Engage(resident.Present && (resident.Id == scene.Target || Near(resident) && Speaks(scene, resident)));
+            EngageAgain();
+            if (Absent().Any()) Run.StageFirst();
             Show();
         }
 
@@ -240,9 +323,59 @@ namespace CommonHouse.House
         private bool Visible(Vector3 point)
         {
             var screen = view.WorldToViewportPoint(point);
-            if (screen.z < 0f || screen.x < -0.1f || screen.x > 1.1f || screen.y < -0.2f || screen.y > 1.2f) return false;
-            return !Physics.Linecast(view.transform.position, point, out var hit) || hit.collider.GetComponentInParent<HouseResident>() != null;
+            return screen.z >= 0f && screen.x >= -0.1f && screen.x <= 1.1f && screen.y >= -0.2f && screen.y <= 1.2f && InSight(point);
         }
+
+        /// <summary>Whether nothing but people stands between the player's eyes and this point.</summary>
+        private bool InSight(Vector3 point) => !Physics.Linecast(view.transform.position, point, out var hit) || hit.collider.GetComponentInParent<HouseResident>() != null;
+
+        /// <summary>Who is about to speak, but is in another room or behind a wall.</summary>
+        private IEnumerable<HouseResident> Absent() => Run.SpeakersAhead().Select(name => Residents.FirstOrDefault(item => item.DisplayName == name))
+            .Where(item => item != null && !(item.Present && Near(item) && InSight(item.Face)));
+
+        /// <summary>
+        /// Brings whoever is about to speak to the player, on a free spot in sight of what the scene is about or
+        /// else on the floor beside them. They go back to where the story has them once the scene is over.
+        /// </summary>
+        private void Gather()
+        {
+            var middle = focus != null ? focus.Centre : movement.transform.position;
+            var player = movement.transform.position;
+            foreach (var resident in Absent().ToArray())
+            {
+                // Nobody may stand on anybody, and if there is room, nobody stands in front of anybody either.
+                bool Free(Vector3 point, float apart) => Flat(point - player) > 1.1f && Residents.All(item => item == resident || !item.Present
+                    || Flat(point - item.transform.position) > 0.8f && (!Near(item) || Vector3.Angle(Level(point - player), Level(item.transform.position - player)) >= apart));
+                HouseSpot Find(float apart) => spots.Values.Where(item => Places.Of(item.Id) == State.Place && Vector3.Distance(item.transform.position, middle) < 4.5f && Flat(item.transform.position - player) < 4f && Free(item.transform.position, apart) && InSight(item.transform.position + Vector3.up * 1.4f))
+                    .OrderBy(item => Vector3.Distance(item.transform.position, middle)).FirstOrDefault() ?? Beside(resident.Id, point => Free(point, apart));
+                var spot = Find(14f) ?? Find(0f);
+                if (spot == null) continue;
+                resident.PlaceAt(spot);
+                castChanged = true;
+            }
+        }
+
+        /// <summary>Somewhere to stand near the player that is in nobody's way.</summary>
+        private HouseSpot Beside(string resident, Func<Vector3, bool> free)
+        {
+            var player = movement.transform;
+            foreach (var reach in new[] { 1.9f, 1.5f, 2.6f })
+            foreach (var turn in new[] { 35f, -35f, 65f, -65f, 95f, -95f, 130f, -130f, 180f })
+            {
+                var point = player.position + Quaternion.Euler(0f, player.eulerAngles.y + turn, 0f) * Vector3.forward * reach;
+                if (!HouseRoutes.Nearest(point, out var floor) || Flat(floor - point) > 0.4f || !free(floor) || !InSight(floor + Vector3.up * 1.4f)) continue;
+                if (!beside.TryGetValue(resident, out var spot)) beside[resident] = spot = new GameObject("Beside the player").AddComponent<HouseSpot>();
+                spot.transform.SetParent(Place.transform);
+                var back = player.position - floor;
+                spot.transform.SetPositionAndRotation(floor, Quaternion.LookRotation(Level(back)));
+                spot.Configure("beside-" + resident, false, null);
+                return spot;
+            }
+            return null;
+        }
+
+        private static Vector3 Level(Vector3 gap) => new Vector3(gap.x, 0f, gap.z);
+        private static float Flat(Vector3 gap) => Level(gap).magnitude;
 
         /// <summary>Moves everyone to where the story has them now.</summary>
         private void Recast(bool atOnce)
@@ -252,17 +385,20 @@ namespace CommonHouse.House
             foreach (var resident in Residents)
             {
                 var name = State.SpotOf(resident.Id);
-                var spot = name == null ? null : spots[name];
-                if (spot == resident.Spot) continue;
-                if (atOnce || !resident.Present && !Visible(spot.transform.position + Vector3.up)) resident.PlaceAt(spot);
-                else if (!resident.Present) resident.ArriveFrom(HiddenDoorway(spot), spot);
+                // Somebody on another floor is simply not here.
+                var spot = name == null || Places.Of(name) != State.Place ? null : spots[name];
+                if (spot == resident.Spot && (spot != null || !resident.Present)) continue;
+                if (atOnce) resident.PlaceAt(spot);
+                else if (spot == null) { if (!resident.Leaving) resident.LeaveBy(HiddenDoorway(resident.transform.position)); }
+                else if (!resident.Present && !Visible(spot.transform.position + Vector3.up)) resident.PlaceAt(spot);
+                else if (!resident.Present) resident.ArriveFrom(HiddenDoorway(spot.transform.position), spot);
                 else resident.WalkTo(spot);
             }
             if (atOnce) ClearPlayer();
         }
 
-        private Vector3 HiddenDoorway(HouseSpot spot) => doorways.Select(item => item.position)
-            .OrderBy(point => Visible(point + Vector3.up * 1.2f)).ThenBy(point => (point - spot.transform.position).sqrMagnitude).First();
+        private Vector3 HiddenDoorway(Vector3 near) => Place.Entrances.Select(item => item.position)
+            .OrderBy(point => Visible(point + Vector3.up * 1.2f)).ThenBy(point => (point - near).sqrMagnitude).First();
 
         /// <summary>Steps the player back when somebody has just been placed where they are standing.</summary>
         private void ClearPlayer()
@@ -301,11 +437,28 @@ namespace CommonHouse.House
                 Where = Input.GetKeyDown(KeyCode.H),
                 Log = Input.GetKeyDown(KeyCode.L),
                 Move = (Input.GetKeyDown(KeyCode.DownArrow) || Input.GetKeyDown(KeyCode.S) ? 1 : 0) - (Input.GetKeyDown(KeyCode.UpArrow) || Input.GetKeyDown(KeyCode.W) ? 1 : 0),
+                Zero = Input.GetKeyDown(KeyCode.Alpha0) || Input.GetKeyDown(KeyCode.Keypad0),
+                Tune = (Input.GetKey(KeyCode.RightArrow) || Input.GetKey(KeyCode.D) ? 1f : 0f) - (Input.GetKey(KeyCode.LeftArrow) || Input.GetKey(KeyCode.A) ? 1f : 0f),
                 Turn = (Input.GetKeyDown(KeyCode.RightArrow) || Input.GetKeyDown(KeyCode.D) ? 1 : 0) - (Input.GetKeyDown(KeyCode.LeftArrow) || Input.GetKeyDown(KeyCode.A) ? 1 : 0),
                 Scroll = -Input.mouseScrollDelta.y * 60f + (Input.GetKeyDown(KeyCode.PageDown) ? 300f : 0f) - (Input.GetKeyDown(KeyCode.PageUp) ? 300f : 0f),
             };
             for (var i = 0; i < 9; i++) if (Input.GetKeyDown(KeyCode.Alpha1 + i) || Input.GetKeyDown(KeyCode.Keypad1 + i)) input.Number = i + 1;
+            ReadPad(ref input);
             return input;
+        }
+
+        /// <summary>Adds what a controller asks for. A button has one meaning in each part of the game, so several can share it.</summary>
+        public static void ReadPad(ref HouseInput input)
+        {
+            input.Accept |= Pad.Pressed(PadButton.A);
+            input.Notebook |= Pad.Pressed(PadButton.Y);
+            input.Log |= Pad.Pressed(PadButton.Y);
+            input.Where |= Pad.Pressed(PadButton.X);
+            input.Again |= Pad.Pressed(PadButton.RB);
+            if (input.Move == 0) input.Move = Pad.StepDown;
+            if (input.Turn == 0) input.Turn = Pad.StepRight;
+            if (input.Tune == 0f) input.Tune = Pad.Turn;
+            input.Scroll -= Pad.Look.y * PadScroll * Time.unscaledDeltaTime;
         }
 
         /// <summary>Everything that happens in one frame. Tests drive this directly.</summary>
@@ -317,6 +470,7 @@ namespace CommonHouse.House
             WhereLeft = Mathf.Max(0f, WhereLeft - seconds);
             GoalAge += seconds;
             foreach (var resident in Residents) resident.Tick(seconds);
+            FollowTone();
             switch (Mode)
             {
                 case HouseMode.Card:
@@ -335,6 +489,9 @@ namespace CommonHouse.House
                     break;
                 case HouseMode.Scene:
                     TickScene(input, seconds);
+                    break;
+                case HouseMode.Dial:
+                    TickDial(input, seconds);
                     break;
                 case HouseMode.Notebook:
                     Notebook.Move(input.Turn, input.Move, input.Scroll);
@@ -359,14 +516,15 @@ namespace CommonHouse.House
         private void TickScene(HouseInput input, float seconds)
         {
             waited += seconds;
+            if (LookPoint() is Vector3 point) movement.TurnToward(point, 260f * seconds);
             if (focus != null)
             {
-                movement.TurnToward(LookPoint(), 260f * seconds);
                 // Somebody who walked right up to a door or a person takes a step back to see it.
                 if (settling > 0f && FillsTheView) movement.StepBack(focus.Centre, 1.5f, 1.5f * seconds);
                 settling -= seconds;
             }
-            if (input.Log && Run.Heard.Count > 0) ShowsLog = !ShowsLog;
+            var moving = Run.Current.Kind == StepKind.Beat || Run.Current.Kind == StepKind.Stage || Run.Current.Kind == StepKind.Go;
+            if (input.Log && Run.Heard.Count > 0 && !moving) ShowsLog = !ShowsLog;
             if (ShowsLog)
             {
                 if (input.Accept) ShowsLog = false;
@@ -381,14 +539,47 @@ namespace CommonHouse.House
                 case StepKind.Stage:
                     // Black, then everyone is where they should be, then the view returns.
                     if (!staging) { staging = true; fadeGoal = 1f; }
-                    if (fade >= 1f) { Recast(true); EngageAgain(); }
+                    if (fade >= 1f) { Recast(true); Gather(); EngageAgain(); }
                     if (fade < 1f || !staging) return;
                     staging = false;
                     fadeGoal = 0f;
                     Advance();
                     return;
+                case StepKind.Go:
+                    if (!staging)
+                    {
+                        staging = true;
+                        fadeGoal = 1f;
+                        if (!Places.IsRecording(step.Id) && step.Id != "back") HouseSound.Small("door", 0.5f);
+                    }
+                    if (fade < 1f) return;
+                    staging = false;
+                    var from = State.Place;
+                    // What the scene was about has stayed behind.
+                    focus = null;
+                    HouseSound.StopCue();
+                    Run.Advance();
+                    Enter(from);
+                    if (!Run.IsOver) { Gather(); EngageAgain(); }
+                    fadeGoal = 0f;
+                    Show();
+                    return;
+                case StepKind.Ring:
+                    if (waited >= rungAt) { HouseSound.Cue("ring-once"); rungAt = waited + RingSeconds; }
+                    if (input.Accept && waited > 0.3f) Answer();
+                    return;
+                case StepKind.Connect:
+                    PickLine(input);
+                    if (input.Accept) Plug(Selected);
+                    return;
+                case StepKind.Listen:
+                    Select(input.Move, 2);
+                    if (input.Number == 1 || input.Number == 2) Hold(input.Number == 2);
+                    else if (input.Accept) Hold(Selected == 1);
+                    return;
                 case StepKind.Choice:
-                    Select(input.Move, Run.Options.Count);
+                    var rows = Rows(Run.Options.Count);
+                    Select(input.Move + (rows < Run.Options.Count ? input.Turn * rows : 0), Run.Options.Count);
                     if (input.Number > 0 && input.Number <= Run.Options.Count) Choose(input.Number - 1);
                     else if (input.Accept) Choose(Selected);
                     return;
@@ -418,13 +609,139 @@ namespace CommonHouse.House
 
         public void Point(int option) => Selected = option;
 
+        /// <summary>How many rows a list of answers takes. A long one stands in two columns.</summary>
+        public static int Rows(int options) => options > 8 ? (options + 1) / 2 : options;
+
+        // ---- The night desk ------------------------------------------------------------------------
+
+        /// <summary>Answers the lamp that is flashing.</summary>
+        public void Answer()
+        {
+            HouseSound.StopCue();
+            HouseSound.Small("plug");
+            Run.Advance();
+            Show();
+        }
+
+        /// <summary>Lines are chosen with the arrows, in two rows of ten, or by typing one or two figures.</summary>
+        private void PickLine(HouseInput input)
+        {
+            var line = Selected;
+            if (input.Turn != 0) line = (line - 1 + input.Turn + Switchboard.LineCount) % Switchboard.LineCount + 1;
+            if (input.Move != 0) line = (line - 1 + 10) % Switchboard.LineCount + 1;
+            if (input.Number > 0 || input.Zero)
+            {
+                var both = typed * 10 + input.Number;
+                typed = Time.unscaledTime - typedAt < 1.2f && both >= 1 && both <= Switchboard.LineCount ? both : input.Number;
+                typedAt = Time.unscaledTime;
+                if (typed > 0) line = typed;
+            }
+            if (line == Selected) return;
+            Selected = line;
+            HouseSound.Small("ui-move");
+        }
+
+        /// <summary>Puts the waiting caller through to a line. A caller cannot be plugged into their own.</summary>
+        public void Plug(int line)
+        {
+            if (line < 1 || line > Switchboard.LineCount) return;
+            if (line == Run.Current.Line) { HouseSound.Small("ui-back"); return; }
+            lastLine = line;
+            HouseSound.Small("plug");
+            Run.Plug(line);
+            Show();
+        }
+
+        /// <summary>Takes the hand off the key, or keeps it there.</summary>
+        public void Hold(bool stay)
+        {
+            HouseSound.Small(stay ? "ui-accept" : "switch");
+            Run.Listen(stay);
+            Show();
+        }
+
+        // ---- The radio dial ------------------------------------------------------------------------
+
+        private void OpenDial()
+        {
+            dialing = true;
+            Mode = HouseMode.Dial;
+            fadeGoal = 0f;
+            focus = targets["receiver"];
+            TickDial(default, 0f);
+        }
+
+        private void TickDial(HouseInput input, float seconds)
+        {
+            movement.TurnToward(focus.Centre, 260f * seconds);
+            Frequency = Mathf.Clamp(Frequency + input.Tune * DialSpeed * seconds, LowestFrequency, HighestFrequency);
+            Tuned = State.Programs().OrderBy(station => Mathf.Abs(station.Frequency - Frequency)).FirstOrDefault(station => Mathf.Abs(station.Frequency - Frequency) < StationWidth);
+            Reception = Tuned == null ? 0f : 1f - Mathf.Abs(Tuned.Frequency - Frequency) / StationWidth;
+            // The needle settles on a station somebody has stopped beside.
+            if (Tuned != null && input.Tune == 0f) Frequency = Mathf.MoveTowards(Frequency, Tuned.Frequency, 0.5f * seconds);
+            HouseSound.Music("loop-radio", 0.7f - 0.45f * Reception);
+            if (input.Move != 0) Skip(input.Move);
+            if (input.Accept && Reception > 0.5f) StartScene(Tuned);
+        }
+
+        /// <summary>Goes straight to the next station up or down.</summary>
+        private void Skip(int move)
+        {
+            var stations = State.Programs().Select(station => station.Frequency).OrderBy(value => value).ToArray();
+            var next = move < 0 ? stations.Where(value => value > Frequency + 0.05f).DefaultIfEmpty(stations.First()).First() : stations.Where(value => value < Frequency - 0.05f).DefaultIfEmpty(stations.Last()).Last();
+            SetFrequency(next);
+            HouseSound.Small("tune", 0.4f);
+        }
+
+        public void SetFrequency(float frequency) => Frequency = Mathf.Clamp(frequency, LowestFrequency, HighestFrequency);
+
+        private void CloseDial()
+        {
+            dialing = false;
+            HouseSound.Music(null);
+            HouseSound.Small("ui-back");
+            focus = null;
+            Explore();
+        }
+
+        private void Explore()
+        {
+            fadeGoal = 0f;
+            Mode = HouseMode.Exploring;
+            endedFrame = Time.frameCount;
+            endedAt = Time.unscaledTime;
+            modal.Release(this);
+        }
+
+        // ---- Finding the way -----------------------------------------------------------------------
+
+        /// <summary>What to walk to for something: the thing itself, or the next door on the way to it; null when it cannot be reached.</summary>
+        public HouseTarget WayTo(string target)
+        {
+            var place = State.PlaceOf(target);
+            var next = place == State.Place ? target : State.WayTo(place);
+            return next != null && targets.TryGetValue(next, out var found) ? found : null;
+        }
+
+        private void FollowTone()
+        {
+            var tone = State.Tone;
+            var way = tone == null || Mode == HouseMode.Card ? null : WayTo(tone.Target);
+            Tone = way == null ? -1f : Mathf.Clamp01(1f - Vector3.Distance(way.Centre, view.transform.position) / ToneReach) * (way.Id == tone.Target ? 1f : 0.5f);
+            // The dial and the ending have music of their own.
+            if (dialing || Mode == HouseMode.Ending) return;
+            if (way != null) { HouseSound.Music("loop-tone", 0.06f + 0.6f * Tone * Tone); toneOn = true; }
+            else if (toneOn) { HouseSound.Music(null); toneOn = false; }
+        }
+
         /// <summary>Finishes the line being written, or moves on from a finished one.</summary>
         public void Continue()
         {
             if (Mode != HouseMode.Scene || Run.IsOver) return;
             if (ShowsLog) { ShowsLog = false; return; }
             var kind = Run.Current.Kind;
-            if (kind == StepKind.Choice || kind == StepKind.Outcome || kind == StepKind.Stage || kind == StepKind.Beat) return;
+            if (kind == StepKind.Ring) { Answer(); return; }
+            if (kind == StepKind.Choice || kind == StepKind.Outcome || kind == StepKind.Stage || kind == StepKind.Beat || kind == StepKind.Go || kind == StepKind.Connect || kind == StepKind.Listen) return;
             if (kind == StepKind.Source && Run.SourceStep == null || kind == StepKind.Compare && Run.Question != null && Run.Answer == null) return;
             var text = LineOnScreen;
             if (text != null && LettersShown < text.Length) { letters = text.Length; Silence(); return; }
@@ -541,6 +858,12 @@ namespace CommonHouse.House
                     HouseSound.Cue(shown.Id);
                     if (shown.Id == "transmit" && onAirLamp != null) onAirLamp.SetActive(true);
                     break;
+                case StepKind.Ring: rungAt = 0f; break;
+                case StepKind.Connect:
+                    // The cursor stays where the last cord went.
+                    Selected = lastLine != shown.Line ? lastLine : lastLine % Switchboard.LineCount + 1;
+                    typed = 0;
+                    break;
                 case StepKind.Source: ShowSourceStep(); break;
                 case StepKind.Note: HouseSound.Small("ui-keep", 0.6f); break;
                 case StepKind.Outcome: HouseSound.Small("ui-accept"); break;
@@ -559,15 +882,19 @@ namespace CommonHouse.House
         private HouseResident Speaker(Step step) => step == null || step.Kind != StepKind.Line || step.Via != null ? null
             : Residents.FirstOrDefault(item => item.Present && item.DisplayName == step.Speaker && Near(item));
 
+        /// <summary>Whether somebody who lives here is speaking in person and cannot be found.</summary>
+        public bool SpeakerIsMissing => Run?.Current != null && Run.Current.Kind == StepKind.Line && Run.Current.Via == null && Residents.Any(item => item.DisplayName == Run.Current.Speaker) && Speaker(Run.Current) == null;
+
         private void EngageAgain()
         {
             foreach (var resident in Residents) resident.Engage(resident.Present && (resident.Id == Run.Scene.Target || Near(resident) && Speaks(Run.Scene, resident)));
         }
 
-        private Vector3 LookPoint()
+        private Vector3? LookPoint()
         {
             var speaker = Speaker(Run.Current);
             if (speaker != null) return speaker.Face;
+            if (focus == null) return null;
             var resident = Residents.FirstOrDefault(item => item.Id == focus.Id && item.Present);
             if (resident != null) return resident.Face;
             // Something as tall as a door is looked at straight ahead, however close the player stands.
@@ -604,6 +931,7 @@ namespace CommonHouse.House
         private void EndScene()
         {
             var ending = Run?.Ending ?? SceneEnding.LeftOpen;
+            if (dialing) ending = SceneEnding.Dial;
             Run = null;
             shown = null;
             focus = null;
@@ -616,6 +944,9 @@ namespace CommonHouse.House
             Choices = Array.Empty<Scene>();
             switch (ending)
             {
+                case SceneEnding.Dial:
+                    OpenDial();
+                    return;
                 case SceneEnding.NextEpisode:
                     StartEpisode();
                     return;
@@ -626,17 +957,13 @@ namespace CommonHouse.House
                     HouseSound.Music("loop-title");
                     return;
             }
-            fadeGoal = 0f;
-            Mode = HouseMode.Exploring;
-            modal.Release(this);
+            Explore();
         }
 
         private void CloseNotebook()
         {
-            Mode = HouseMode.Exploring;
-            endedFrame = Time.frameCount;
             HouseSound.Small("ui-back");
-            modal.Release(this);
+            Explore();
         }
 
         private void Tell(string text)
@@ -653,6 +980,7 @@ namespace CommonHouse.House
             {
                 case HouseMode.Notebook: CloseNotebook(); break;
                 case HouseMode.Picking: Leave(); break;
+                case HouseMode.Dial: CloseDial(); break;
                 case HouseMode.Scene:
                     if (ShowsLog) ShowsLog = false;
                     else if (Run.Current.Kind == StepKind.Outcome || Run.Current.Kind == StepKind.Source && Run.SourceStep == null) Leave();

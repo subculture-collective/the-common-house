@@ -1,4 +1,5 @@
 using System;
+using CommonHouse.Interface;
 using UnityEngine;
 
 namespace CommonHouse.Player
@@ -148,16 +149,16 @@ namespace CommonHouse.Player
             characterController.Move((gap > 0.05f ? away / gap : -transform.forward) * Mathf.Min(most, distance - gap));
         }
 
-        /// <summary>Puts the player somewhere else, facing a heading, with a level view.</summary>
-        public void Place(Vector3 position, float heading)
+        /// <summary>Puts the player somewhere else, facing a heading. The view is level, or tilted down by this many degrees.</summary>
+        public void Place(Vector3 position, float heading, float tilt = 0f)
         {
             var wasEnabled = characterController.enabled;
             characterController.enabled = false;
             transform.SetPositionAndRotation(position, Quaternion.Euler(0f, heading, 0f));
             characterController.enabled = wasEnabled;
             verticalVelocity = 0f;
-            pitch = 0f;
-            viewTransform.localRotation = Quaternion.identity;
+            pitch = NormalizePitch(tilt);
+            viewTransform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
         }
 
         /// <summary>Called by menu or pause presentation before it takes focus.</summary>
@@ -214,6 +215,9 @@ namespace CommonHouse.Player
 
     internal sealed class LegacyFirstPersonInput : IFirstPersonInput
     {
+        /// <summary>How fast a controller turns the view at full tilt, in the units of <see cref="KeyboardLookBindings"/>.</summary>
+        private static readonly Vector2 PadLook = new Vector2(85f, 55f);
+
         public FirstPersonInputFrame Read()
         {
             var keyboardLook = KeyboardLookBindings.Resolve(Input.GetKey(KeyCode.LeftArrow), Input.GetKey(KeyCode.RightArrow),
@@ -221,8 +225,8 @@ namespace CommonHouse.Player
             var keyboardMove = KeyboardMovementBindings.Resolve(Input.GetKey(KeyCode.A), Input.GetKey(KeyCode.D),
                 Input.GetKey(KeyCode.W), Input.GetKey(KeyCode.S));
             return new FirstPersonInputFrame(
-                keyboardMove,
-                new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) + keyboardLook);
+                keyboardMove + Pad.Move,
+                new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y")) + keyboardLook + Vector2.Scale(Pad.Look, PadLook) * Time.deltaTime);
         }
     }
 }

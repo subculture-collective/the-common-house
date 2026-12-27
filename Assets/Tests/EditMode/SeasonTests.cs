@@ -22,10 +22,11 @@ namespace CommonHouse.Tests
         }
 
         [Test]
-        public void SeasonHasAnArrivalEightEpisodesAndAFinale()
+        public void StoryHasAnArrivalTwelveNightsAndAMorning()
         {
-            Assert.That(Season.Episodes.Select(item => item.Code), Is.EqualTo(new[] { "IN", "MD", "SW", "RR", "PA", "SB", "LS", "HC", "DR", "CC" }));
-            foreach (var episode in Season.Episodes.Skip(1)) Assert.That(episode.Outcomes, Has.Count.GreaterThanOrEqualTo(2), episode.Title);
+            Assert.That(Season.Episodes.Select(item => item.Code), Is.EqualTo(new[] { "IN", "MD", "NR", "SW", "RR", "PA", "SB", "LS", "HC", "DR", "ND", "TM", "CC", "MO" }));
+            foreach (var episode in Season.Episodes.Skip(1).Take(12)) Assert.That(episode.Outcomes, Has.Count.GreaterThanOrEqualTo(2), episode.Title);
+            Assert.That(Season.Episodes.Single(item => item.Code == "CC").Outcomes, Has.Count.EqualTo(3), "The story has three endings.");
         }
 
         [Test]
@@ -98,6 +99,97 @@ namespace CommonHouse.Tests
         }
 
         [Test]
+        public void ACallerPutThroughToTheWrongLineIsStillWaiting()
+        {
+            var (state, run) = At(StepKind.Connect, 6);
+            var call = run.Current;
+            var right = call.Options.Where(item => item.Right).SelectMany(item => item.Lines).ToArray();
+            var answered = call.Options.SelectMany(item => item.Lines).ToArray();
+            var wrong = Enumerable.Range(1, Switchboard.LineCount).First(line => line != call.Line && !answered.Contains(line));
+            Assume.That(call.Options.Any(item => item.Lines.Count == 0 && !item.Right), Is.False, "This call has its own answer for every other line.");
+            Assert.That(run.Plug(wrong), Is.False);
+            Assert.That(run.Current.Text, Is.Not.Empty, "Whoever is on that line says something.");
+            run.Advance();
+            Assert.That(run.Current.Kind, Is.EqualTo(StepKind.Connect));
+            Assert.That(state.Board.Cords, Is.Empty, "The cord is pulled out again.");
+            Assert.That(run.Plug(right[0]), Is.True);
+            Assert.That(state.Board.Cords, Is.EqualTo(new[] { (call.Line, right[0]) }));
+        }
+
+        [Test]
+        public void StayingOnACallIsRememberedAndLettingGoIsNot()
+        {
+            var (state, run) = At(StepKind.Listen, 6);
+            var call = run.Current.Id;
+            run.Listen(false);
+            Assert.That(state.Has(call), Is.False);
+            (state, run) = At(StepKind.Listen, 6);
+            run.Listen(true);
+            Assert.That(state.Has(call), Is.True);
+        }
+
+        [Test]
+        public void WalkingOutOnACallLeavesTheBoardAsItWas()
+        {
+            var (state, run) = At(StepKind.Connect, 6);
+            var line = run.Current.Line;
+            Assert.That(state.Board[line], Is.Not.EqualTo(LampState.Off));
+            run.Leave();
+            Assert.That(state.Board[line], Is.EqualTo(LampState.Off));
+        }
+
+        // A scene that starts with somebody in another room goes black first, so that they can be brought here.
+        [Test]
+        public void ChangingTheStageFirstSkipsNothing()
+        {
+            var state = new SeasonState(Season);
+            foreach (var scene in Season.Episodes.SelectMany(item => item.Scenes))
+            {
+                var run = new SceneRun(state, scene);
+                var (first, speakers) = (run.Current, run.SpeakersAhead().ToArray());
+                if (run.IsOver) continue;
+                run.StageFirst();
+                Assert.That(run.Current.Kind, Is.EqualTo(StepKind.Stage), scene.Id);
+                if (first.Kind != StepKind.Stage && first.Kind != StepKind.Go) Assert.That(run.SpeakersAhead(), Is.EqualTo(speakers), scene.Id);
+                run.Advance();
+                Assert.That(run.Current, Is.SameAs(first), scene.Id);
+                run.Leave();
+            }
+        }
+
+        [Test]
+        public void SomebodyHeardFromAnotherRoomIsNotFetched()
+        {
+            var state = new SeasonState(Season);
+            var scene = Season.Episodes.SelectMany(item => item.Scenes).Single(item => item.Id == "HC-S05");
+            Assert.That(scene.Steps.Any(step => step.Speaker == "Ivo" && step.Via != null), Is.True);
+            Assert.That(new SceneRun(state, scene).SpeakersAhead(), Is.Empty);
+        }
+
+        [Test]
+        public void ALineWithACountInItIsWrittenOutForThisPlayer()
+        {
+            var state = new SeasonState(Season);
+            Assert.That(state.Fill("You stayed on {HEARD:call}."), Is.EqualTo("You stayed on no calls."));
+            foreach (var listen in Season.Episodes.SelectMany(item => item.Scenes).SelectMany(item => item.Steps).Where(item => item.Kind == StepKind.Listen).Take(1)) state.Record(listen.Id);
+            Assert.That(state.Fill("You stayed on {HEARD:call}."), Is.EqualTo("You stayed on one call."));
+        }
+
+        [TestCase("CC-O01")]
+        [TestCase("CC-O02")]
+        [TestCase("CC-O03")]
+        public void EveryEndingCanBeReached(string ending)
+        {
+            var reached = Enumerable.Range(0, 60).Any(seed =>
+            {
+                var state = new SeasonState(Season);
+                Play(state, new Random(seed), () => state.Finished);
+                return state.Has(ending);
+            });
+            Assert.That(reached, Is.True);
+        }
+
+        [Test]
         public void SaveComesBackTheSame()
         {
             var state = Part();
@@ -122,13 +214,14 @@ namespace CommonHouse.Tests
             Assert.That(File.ReadAllText(store.BackupPath), Is.EqualTo(state.Write()));
         }
 
+        [TestCase("common-house-season 1\nepisode 0\nfinished no\nend\n")]
         [TestCase("common-house-season 9\nepisode 0\nfinished no\nend\n")]
-        [TestCase("common-house-season 1\nepisode 0\nfinished no\n")]
-        [TestCase("common-house-season 1\nepisode 40\nfinished no\nend\n")]
-        [TestCase("common-house-season 1\nepisode 2\nfinished no\nend\n")]
-        [TestCase("common-house-season 1\nepisode 0\nfinished no\nfact MD-O01\nfact MD-DONE\nend\n")]
-        [TestCase("common-house-season 1\nepisode 0\nfinished no\nfact made-up\nend\n")]
-        [TestCase("common-house-season 1\nepisode 1\nfinished no\nfact IN-DONE\nfact MD-O01\nfact MD-O02\nfact MD-DONE\nend\n")]
+        [TestCase("common-house-season 2\nepisode 0\nfinished no\n")]
+        [TestCase("common-house-season 2\nepisode 40\nfinished no\nend\n")]
+        [TestCase("common-house-season 2\nepisode 2\nfinished no\nend\n")]
+        [TestCase("common-house-season 2\nepisode 0\nfinished no\nfact MD-O01\nfact MD-DONE\nend\n")]
+        [TestCase("common-house-season 2\nepisode 0\nfinished no\nfact made-up\nend\n")]
+        [TestCase("common-house-season 2\nepisode 1\nfinished no\nfact IN-DONE\nfact MD-O01\nfact MD-O02\nfact MD-DONE\nend\n")]
         public void ImpossibleSaveIsRefused(string text) => Assert.Throws<InvalidOperationException>(() => SeasonState.Read(Season, text));
 
         [Test]
@@ -147,6 +240,7 @@ namespace CommonHouse.Tests
         }
 
         [TestCase("scene XX-S01 at ren \"Talk\"\n  -> nowhere\n", "nowhere")]
+        [TestCase("scene XX-S01 at ren \"Talk\"\n  ring 21\n", "lamp")]
         [TestCase("scene XX-S01 at ren \"Talk\"\n  source XX-T01\n", "XX-T01")]
         [TestCase("nonsense\n", "nonsense")]
         public void ContentMistakesNameTheProblem(string block, string expected)
@@ -184,6 +278,7 @@ namespace CommonHouse.Tests
                 var goals = state.Goals();
                 Assert.That(goals, Is.Not.Empty, "Nothing to do in " + state.Episode.Title);
                 var scene = goals[random.Next(goals.Count)];
+                scene = OnTheWay(state, scene);
                 Assert.That(state.ScenesAt(scene.Target), Does.Contain(scene), scene.Id);
                 var run = new SceneRun(state, scene);
                 for (var steps = 0; !run.IsOver; steps++)
@@ -198,11 +293,30 @@ namespace CommonHouse.Tests
                         case StepKind.Compare when run.Question != null && run.Answer == null: run.Suggest(random.Next(run.Question.Statements.Count)); break;
                         case StepKind.Outcome when random.Next(3) == 0: run.Cancel(); break;
                         case StepKind.Outcome: run.Confirm(); break;
+                        case StepKind.Connect: run.Plug(Line(run.Current, random)); break;
+                        case StepKind.Listen: run.Listen(random.Next(2) == 0); break;
                         default: run.Advance(); break;
                     }
                 }
             }
             return null;
+        }
+
+        /// <summary>The scene itself when it is in this place, or what happens at the next door on the way there.</summary>
+        private static Scene OnTheWay(SeasonState state, Scene scene)
+        {
+            var place = state.PlaceOf(scene.Target);
+            if (place == state.Place) return scene;
+            var door = state.WayTo(place);
+            Assert.That(door, Is.Not.Null, scene.Id + " is in " + place + ", and no open door leads there from " + state.Place);
+            return state.ScenesAt(door).First();
+        }
+
+        private static int Line(Step call, Random random)
+        {
+            var right = call.Options.Where(item => item.Right).SelectMany(item => item.Lines).ToArray();
+            var line = random.Next(3) == 0 ? 1 + random.Next(Switchboard.LineCount) : right[random.Next(right.Length)];
+            return line == call.Line ? right[0] : line;
         }
     }
 }
